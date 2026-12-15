@@ -1,0 +1,194 @@
+{
+  "rules_version": "0.1.0-sample",
+  "validated": false,
+  "source_note": "SAMPLE placeholder rules for Phase 0 demo only. Replace with validated guidance (e.g., HaFAS / EIAR extension packages) and set validated: true.",
+  "crops": [
+    {
+      "crop": "tef",
+      "status": "SAMPLE",
+      "display_names": {
+        "en": "Tef",
+        "am": "ጤፍ",
+        "om": "Xaafii"
+      },
+      "suitability": {
+        "ph_ideal_min": 5.5,
+        "ph_ideal_max": 7.8,
+        "ph_tolerable_min": 5.0,
+        "ph_tolerable_max": 8.2,
+        "preferred_textures": ["Clay", "Clay Loam", "Vertisol", "Silty Clay", "Loam"],
+        "oc_min_g_kg": 10
+      },
+      "rules": [
+        {
+          "rule_id": "SAMPLE-TEF-01",
+          "status": "SAMPLE",
+          "condition": "always",
+          "text": "SAMPLE: Prepare a fine, firm seedbed and apply basal NPS + split Urea per local extension package.",
+          "reason_template": "Selected for {crop} on {area_ha} ha (soil pH {ph}, {ph_conf} confidence; texture {texture}, {texture_conf} confidence)."
+        },
+        {
+          "rule_id": "SAMPLE-TEF-02",
+          "status": "SAMPLE",
+          "condition": "low_oc",
+          "threshold": 15,
+          "text": "SAMPLE: Incorporate compost or farmyard manure before sowing to lift low soil organic carbon.",
+          "reason_template": "Organic carbon is {oc} g/kg ({oc_conf} confidence), below {threshold} g/kg threshold."
+        },
+        {
+          "rule_id": "SAMPLE-TEF-03",
+          "status": "SAMPLE",
+          "condition": "acidic_ph",
+          "threshold": 5.5,
+          "text": "SAMPLE: Soil is acidic; consult a development agent about agricultural lime before planting.",
+          "reason_template": "Soil pH is {ph} ({ph_conf} confidence), below {threshold}."
+        },
+        {
+          "rule_id": "SAMPLE-TEF-04",
+          "status": "SAMPLE",
+          "condition": "same_last_crop",
+          "text": "SAMPLE: Same crop as last season ({last_crop}); watch closely for lodging and grassy weeds, or rotate with a pulse next season.",
+          "reason_template": "Previous crop recorded as {last_crop}."
+        }
+      ]
+    },
+    {
+      "crop": "wheat",
+      "status": "SAMPLE",
+      "display_names": {
+        "en": "Wheat",
+        "am": "ስንዴ",
+        "om": "Qamadii"
+      },
+      "suitability": {
+        "ph_ideal_min": 5.8,
+        "ph_ideal_max": 7.5,
+        "ph_tolerable_min": 5.2,
+        "ph_tolerable_max": 8.0,
+        "preferred_textures": ["Clay Loam", "Loam", "Sandy Clay Loam", "Clay"],
+        "oc_min_g_kg": 12
+      },
+      "rules": [
+        {
+          "rule_id": "SAMPLE-WHT-01",
+          "status": "SAMPLE",
+          "condition": "always",
+          "text": "SAMPLE: Sow in rows with basal NPS at planting and split Urea top-dressing at tillering.",
+          "reason_template": "Baseline {crop} guidance for {area_ha} ha with pH {ph} ({ph_conf} confidence)."
+        },
+        {
+          "rule_id": "SAMPLE-WHT-02",
+          "status": "SAMPLE",
+          "condition": "low_oc",
+          "threshold": 15,
+          "text": "SAMPLE: Add organic matter or retain crop residues to support moisture and nutrient retention.",
+          "reason_template": "Organic carbon is {oc} g/kg ({oc_conf} confidence), below {threshold} g/kg."
+        },
+        {
+          "rule_id": "SAMPLE-WHT-03",
+          "status": "SAMPLE",
+          "condition": "acidic_ph",
+          "threshold": 5.5,
+          "text": "SAMPLE: Acidic soil may limit wheat phosphorus uptake; verify lime need with a development agent.",
+          "reason_template": "Soil pH is {ph} ({ph_conf} confidence), below {threshold}."
+        },
+        {
+          "rule_id": "SAMPLE-WHT-04",
+          "status": "SAMPLE",
+          "condition": "same_last_crop",
+          "text": "SAMPLE: Continuous {last_crop} increases rust and root disease pressure; consider rotating with faba bean or chickpea.",
+          "reason_template": "Last crop was {last_crop}."
+        }
+      ]
+    },
+    {
+      "crop": "maize",
+      "status": "SAMPLE",
+      "display_names": {
+        "en": "Maize",
+        "am": "በቆሎ",
+        "om": "Boqqolloo"
+      },
+      "suitability": {
+        "ph_ideal_min": 5.5,
+        "ph_ideal_max": 7.2,
+        "ph_tolerable_min": 5.0,
+        "ph_tolerable_max": 7.8,
+        "preferred_textures": ["Loam", "Clay Loam", "Sandy Clay Loam", "Sandy Loam"],
+        "oc_min_g_kg": 14
+      },
+      "rules": [
+        {
+          "rule_id": "SAMPLE-MAZ-01",
+          "status": "SAMPLE",
+          "condition": "always",
+          "text": "SAMPLE: Plant at recommended spacing and apply basal NPS at planting plus Urea side-dressing at knee height.",
+          "reason_template": "Baseline {crop} plan using soil pH {ph} ({ph_conf} confidence) and texture {texture} ({texture_conf} confidence)."
+        },
+        {
+          "rule_id": "SAMPLE-MAZ-02",
+          "status": "SAMPLE",
+          "condition": "low_oc",
+          "threshold": 15,
+          "text": "SAMPLE: Apply compost or intercrop with haricot bean to rebuild organic matter.",
+          "reason_template": "Organic carbon is {oc} g/kg ({oc_conf} confidence), below {threshold} g/kg."
+        },
+        {
+          "rule_id": "SAMPLE-MAZ-03",
+          "status": "SAMPLE",
+          "condition": "acidic_ph",
+          "threshold": 5.5,
+          "text": "SAMPLE: Strongly acidic soil reduces maize root growth; ask a development agent about lime application.",
+          "reason_template": "Soil pH is {ph} ({ph_conf} confidence), below {threshold}."
+        },
+        {
+          "rule_id": "SAMPLE-MAZ-04",
+          "status": "SAMPLE",
+          "condition": "same_last_crop",
+          "text": "SAMPLE: Planting {last_crop} after {last_crop} depletes nitrogen; pair with legume intercrop or extra organic input.",
+          "reason_template": "Previous crop was {last_crop}."
+        }
+      ]
+    },
+    {
+      "crop": "sorghum",
+      "status": "SAMPLE",
+      "display_names": {
+        "en": "Sorghum",
+        "am": "ማሽላ",
+        "om": "Bisingaa"
+      },
+      "suitability": {
+        "ph_ideal_min": 5.5,
+        "ph_ideal_max": 8.0,
+        "ph_tolerable_min": 4.8,
+        "ph_tolerable_max": 8.5,
+        "preferred_textures": ["Sandy Loam", "Loam", "Clay Loam", "Clay"],
+        "oc_min_g_kg": 8
+      },
+      "rules": [
+        {
+          "rule_id": "SAMPLE-SRG-01",
+          "status": "SAMPLE",
+          "condition": "always",
+          "text": "SAMPLE: Use tie-ridging where rainfall is erratic and apply starter NPS with modest Urea at knee stage.",
+          "reason_template": "Baseline {crop} plan for {area_ha} ha (pH {ph}, {ph_conf} confidence; organic carbon {oc} g/kg, {oc_conf} confidence)."
+        },
+        {
+          "rule_id": "SAMPLE-SRG-02",
+          "status": "SAMPLE",
+          "condition": "erosion_risk",
+          "text": "SAMPLE: Visible surface crusting or erosion signs reported; build contour bunds or mulch ridges.",
+          "reason_template": "Photo/field cues noted erosion or crusting ({cues_summary})."
+        },
+        {
+          "rule_id": "SAMPLE-SRG-03",
+          "status": "SAMPLE",
+          "condition": "same_last_crop",
+          "text": "SAMPLE: Repeated {last_crop} increases Striga weed risk; rotate with chickpea or cowpea if possible.",
+          "reason_template": "Previous crop was {last_crop}."
+        }
+      ]
+    }
+  ]
+}

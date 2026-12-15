@@ -1,0 +1,159 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Mic, Square, Loader2 } from "lucide-react";
+import { useApp } from "./AppContext";
+
+interface VoiceOrTextInputProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onAudioCaptured?: (storagePath: string, transcript: string) => void;
+  hintKey?: "last_crop" | "inputs_used" | "problems" | "explain" | "harvest";
+  placeholder?: string;
+  inputType?: "text" | "number";
+  testId?: string;
+}
+
+export function VoiceOrTextInput({
+  label,
+  value,
+  onChange,
+  onAudioCaptured,
+  hintKey = "explain",
+  placeholder,
+  inputType = "text",
+  testId,
+}: VoiceOrTextInputProps) {
+  const { config, language, dict } = useApp();
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [micError, setMicError] = useState<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+
+  const startRecording = async () => {
+    setMicError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg",
+      ];
+      const mimeType =
+        preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || "";
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      chunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, {
+          type: recorder.mimeType || "audio/webm",
+        });
+        setTranscribing(true);
+        try {
+          // 1. Save audio privately
+          const ext = blob.type.includes("mp4") ? "mp4" : "webm";
+          const uploadForm = new FormData();
+          uploadForm.append("file", blob, `voice-${hintKey}.${ext}`);
+          const uploadRes = await fetch("/api/media/upload", {
+            method: "POST",
+            body: uploadForm,
+          });
+          let storagePath = "";
+          if (uploadRes.ok) {
+            const up = (await uploadRes.json()) as { storage_path: string };
+            storagePath = up.storage_path;
+          }
+
+          // 2. Transcribe audio via speech provider
+          const sttForm = new FormData();
+          sttForm.append("audio", blob, `voice-${hintKey}.${ext}`);
+          sttForm.append("language", language);
+          sttForm.append("hintKey", hintKey);
+          const sttRes = await fetch("/api/speech/stt", {
+            method: "POST",
+            body: sttForm,
+          });
+          if (sttRes.ok) {
+            const data = (await sttRes.json()) as { text: string };
+            if (data.text) {
+              onChange(data.text);
+              onAudioCaptured?.(storagePath, data.text);
+            }
+          }
+        } catch {
+          setMicError("Could not process audio. Please type below.");
+        } finally {
+          setTranscribing(false);
+        }
+      };
+
+      recorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch {
+      setMicError("Microphone unavailable. Type your answer below.");
+    }
+  };
+
+  const stopRecording = () => {
+    recorderRef.current?.stop();
+    setRecording(false);
+  };
+
+  return (
+    <div className="space-y-2 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xs">
+      <label className="block text-sm font-bold text-stone-900">{label}</label>
+
+      {config.speechEnabled && (
+        <div className="flex items-center gap-2">
+          {!recording ? (
+            <button
+              type="button"
+              onClick={startRecording}
+              disabled={transcribing}
+              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-50 border border-emerald-300 px-3 py-2 text-sm font-semibold text-emerald-900 active:bg-emerald-100"
+            >
+              {transcribing ? (
+                <Loader2 className="h-5 w-5 animate-spin text-emerald-700" />
+              ) : (
+                <Mic className="h-5 w-5 text-emerald-700" />
+              )}
+              <span>{transcribing ? dict.app.loading : dict.register.micHoldOrTap}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-rose-600 px-3 py-2 text-sm font-bold text-white animate-pulse"
+            >
+              <Square className="h-4 w-4 fill-current" />
+              <span>{dict.register.stopRecording}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {micError && <p className="text-xs text-amber-700">{micError}</p>}
+
+      <input
+        type={inputType}
+        step={inputType === "number" ? "any" : undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder || dict.register.typeFallback}
+        data-testid={testId}
+        className="w-full min-h-[48px] rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-base text-stone-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+      />
+    </div>
+  );
+}

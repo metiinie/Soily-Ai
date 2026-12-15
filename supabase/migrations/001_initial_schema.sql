@@ -1,0 +1,171 @@
+-- Soily Phase 0 - Initial Schema with PostGIS and Row-Level Security (RLS)
+-- Run in Supabase SQL editor or via Supabase CLI migrations.
+
+CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- 1. Profiles (extends auth.users)
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('farmer', 'agent')) DEFAULT 'farmer',
+  language TEXT NOT NULL CHECK (language IN ('en', 'am', 'om')) DEFAULT 'en',
+  full_name TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2. Farmers
+CREATE TABLE IF NOT EXISTS public.farmers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  village_or_woreda TEXT NOT NULL,
+  consent_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 3. Plots (geometry supports Point or Polygon in WGS84 / EPSG:4326)
+CREATE TABLE IF NOT EXISTS public.plots (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  farmer_id UUID NOT NULL REFERENCES public.farmers(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  geometry geometry(Geometry, 4326) NOT NULL,
+  geometry_geojson JSONB NOT NULL,
+  area_ha NUMERIC(10, 4) NOT NULL DEFAULT 0.25,
+  last_crop TEXT DEFAULT '',
+  inputs_used TEXT DEFAULT '',
+  problems TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS plots_geom_idx ON public.plots USING GIST (geometry);
+CREATE INDEX IF NOT EXISTS plots_owner_idx ON public.plots (owner_id);
+
+-- 4. Plot Media (private photos & voice answers)
+CREATE TABLE IF NOT EXISTS public.plot_media (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plot_id UUID NOT NULL REFERENCES public.plots(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('soil_photo', 'voice_answer')),
+  question_key TEXT,
+  storage_path TEXT NOT NULL,
+  transcript TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 5. Soil Snapshots
+CREATE TABLE IF NOT EXISTS public.soil_snapshots (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plot_id UUID NOT NULL REFERENCES public.plots(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,
+  depth TEXT NOT NULL DEFAULT '0-20cm',
+  properties JSONB NOT NULL,
+  photo_cues JSONB,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 6. Season Plans
+CREATE TABLE IF NOT EXISTS public.season_plans (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plot_id UUID NOT NULL REFERENCES public.plots(id) ON DELETE CASCADE,
+  season TEXT NOT NULL CHECK (season IN ('Meher', 'Belg')),
+  year INT NOT NULL,
+  crop TEXT NOT NULL,
+  ranked_options JSONB NOT NULL DEFAULT '[]'::jsonb,
+  recommendations JSONB NOT NULL DEFAULT '[]'::jsonb,
+  rules_version TEXT NOT NULL,
+  validated BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 7. Messages (Explain screen Q&A)
+CREATE TABLE IF NOT EXISTS public.messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plot_id UUID NOT NULL REFERENCES public.plots(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+  text TEXT NOT NULL,
+  language TEXT NOT NULL CHECK (language IN ('en', 'am', 'om')) DEFAULT 'en',
+  audio_path TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 8. Harvest Records
+CREATE TABLE IF NOT EXISTS public.harvest_records (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plot_id UUID NOT NULL REFERENCES public.plots(id) ON DELETE CASCADE,
+  season TEXT NOT NULL CHECK (season IN ('Meher', 'Belg')),
+  year INT NOT NULL,
+  crop TEXT NOT NULL,
+  yield_quintal NUMERIC(10, 2) NOT NULL,
+  total_cost_etb NUMERIC(12, 2) NOT NULL,
+  price_etb_per_quintal NUMERIC(10, 2) NOT NULL,
+  estimated_yield_quintal NUMERIC(10, 2),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ==============================================================================
+-- Row-Level Security (RLS)
+-- Users see ONLY their own profile, farmers, plots, media, snapshots, plans,
+-- messages, and harvest records.
+-- ==============================================================================
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.farmers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.plots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.plot_media ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.soil_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.season_plans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.harvest_records ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "profiles_own_all" ON public.profiles
+  FOR ALL USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+
+CREATE POLICY "farmers_own_all" ON public.farmers
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "plots_own_all" ON public.plots
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "plot_media_own_all" ON public.plot_media
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "soil_snapshots_own_all" ON public.soil_snapshots
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "season_plans_own_all" ON public.season_plans
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "messages_own_all" ON public.messages
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "harvest_records_own_all" ON public.harvest_records
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+-- ==============================================================================
+-- Private Storage Bucket for photos and audio
+-- ==============================================================================
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('plot-media', 'plot-media', false)
+ON CONFLICT (id) DO NOTHING;
+
+CREATE POLICY "plot_media_storage_owner_select" ON storage.objects
+  FOR SELECT USING (
+    bucket_id = 'plot-media'
+    AND auth.uid()::text = (storage.foldername(name))[1]
+  );
+
+CREATE POLICY "plot_media_storage_owner_insert" ON storage.objects
+  FOR INSERT WITH CHECK (
+    bucket_id = 'plot-media'
+    AND auth.uid()::text = (storage.foldername(name))[1]
+  );
+
+CREATE POLICY "plot_media_storage_owner_delete" ON storage.objects
+  FOR DELETE USING (
+    bucket_id = 'plot-media'
+    AND auth.uid()::text = (storage.foldername(name))[1]
+  );
