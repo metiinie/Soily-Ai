@@ -1,0 +1,219 @@
+import { z } from "zod";
+
+export type Role = "farmer" | "agent";
+export type Language = "en" | "am" | "om";
+export type Confidence = "low" | "medium" | "high";
+export type Season = "Meher" | "Belg";
+export type CropId = "wheat" | "maize" | "tef" | "sorghum";
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  role: Role;
+  language: Language;
+  full_name?: string;
+}
+
+export interface Farmer {
+  id: string;
+  owner_id: string;
+  name: string;
+  village_or_woreda: string;
+  consent_at: string;
+  created_at: string;
+}
+
+export interface GeoPoint {
+  type: "Point";
+  coordinates: [number, number];
+}
+
+export interface GeoPolygon {
+  type: "Polygon";
+  coordinates: [number, number][][];
+}
+
+export type PlotGeometry = GeoPoint | GeoPolygon;
+
+export interface Plot {
+  id: string;
+  owner_id: string;
+  farmer_id: string;
+  farmer_name?: string;
+  village_or_woreda?: string;
+  name: string;
+  geometry: PlotGeometry;
+  area_ha: number;
+  last_crop: string;
+  inputs_used: string;
+  problems: string;
+  created_at: string;
+}
+
+export interface PlotMedia {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  kind: "soil_photo" | "voice_answer";
+  question_key?: string;
+  storage_path: string;
+  transcript?: string;
+  created_at: string;
+}
+
+export interface SoilPropertyValue {
+  value: number | string;
+  unit: string;
+  uncertainty?: number | string | null;
+  confidence: Confidence;
+}
+
+export interface PhotoCues {
+  indicative: true;
+  colour: string;
+  surface_condition: string;
+  erosion_signs: string;
+  confidence: Confidence;
+  notes?: string;
+}
+
+export interface SoilSnapshot {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  source: string;
+  depth: string;
+  properties: {
+    ph?: SoilPropertyValue;
+    organic_carbon?: SoilPropertyValue;
+    clay?: SoilPropertyValue;
+    sand?: SoilPropertyValue;
+    silt?: SoilPropertyValue;
+    texture?: SoilPropertyValue;
+    nitrogen?: SoilPropertyValue;
+    phosphorus?: SoilPropertyValue;
+    potassium?: SoilPropertyValue;
+    [key: string]: SoilPropertyValue | undefined;
+  };
+  photo_cues: PhotoCues | null;
+  fetched_at: string;
+}
+
+export interface PlanRecommendation {
+  text: string;
+  reason: string;
+  rule_id: string;
+  status: string;
+}
+
+export interface RankedCropOption {
+  crop: CropId;
+  display_name: string;
+  score: number;
+  status: string;
+  recommendations: PlanRecommendation[];
+}
+
+export interface SeasonPlan {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  season: Season;
+  year: number;
+  crop: CropId;
+  ranked_options: RankedCropOption[];
+  recommendations: PlanRecommendation[];
+  rules_version: string;
+  validated: boolean;
+  created_at: string;
+}
+
+export interface PlotMessage {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  role: "user" | "assistant";
+  text: string;
+  language: Language;
+  audio_path?: string | null;
+  created_at: string;
+}
+
+export interface HarvestRecord {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  season: Season;
+  year: number;
+  crop: string;
+  yield_quintal: number;
+  total_cost_etb: number;
+  price_etb_per_quintal: number;
+  estimated_yield_quintal: number | null;
+  created_at: string;
+}
+
+export const GeometrySchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("Point"),
+    coordinates: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]),
+  }),
+  z.object({
+    type: z.literal("Polygon"),
+    coordinates: z
+      .array(
+        z.array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])).min(4)
+      )
+      .min(1),
+  }),
+]);
+
+export const CreateFarmerSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  village_or_woreda: z.string().trim().min(2).max(120),
+  consent: z.literal(true),
+});
+
+export const CreatePlotSchema = z
+  .object({
+    farmer_id: z.string().min(1).optional(),
+    new_farmer: CreateFarmerSchema.optional(),
+    name: z.string().trim().min(2).max(120),
+    geometry: GeometrySchema,
+    area_ha: z.number().positive().max(10000),
+    last_crop: z.string().trim().max(120).default(""),
+    inputs_used: z.string().trim().max(240).default(""),
+    problems: z.string().trim().max(300).default(""),
+    photo_storage_path: z.string().optional(),
+    voice_answers: z
+      .array(
+        z.object({
+          question_key: z.enum(["last_crop", "inputs_used", "problems"]),
+          storage_path: z.string().optional(),
+          transcript: z.string().optional(),
+        })
+      )
+      .optional(),
+  })
+  .refine((val) => Boolean(val.farmer_id || val.new_farmer), {
+    message: "Either farmer_id or new_farmer is required",
+  });
+
+export const PhotoCuesSchema = z.object({
+  indicative: z.literal(true).default(true),
+  colour: z.string().trim().min(1).max(80),
+  surface_condition: z.string().trim().min(1).max(80),
+  erosion_signs: z.string().trim().min(1).max(80),
+  confidence: z.enum(["low", "medium", "high"]).default("low"),
+  notes: z.string().max(200).optional(),
+});
+
+export const HarvestCreateSchema = z.object({
+  season: z.enum(["Meher", "Belg"]),
+  year: z.number().int().min(2000).max(2100),
+  crop: z.string().trim().min(1).max(80),
+  yield_quintal: z.number().nonnegative().max(100000),
+  total_cost_etb: z.number().nonnegative().max(100000000),
+  price_etb_per_quintal: z.number().nonnegative().max(1000000),
+  estimated_yield_quintal: z.number().nonnegative().max(100000).nullable().optional(),
+});
