@@ -1,4 +1,9 @@
-import { createServerClient, parseCookieHeader, serializeCookieHeader } from "@supabase/ssr";
+import {
+  createServerClient,
+  parseCookieHeader,
+  serializeCookieHeader,
+  type CookieOptions,
+} from "@supabase/ssr";
 import crypto from "crypto";
 import type {
   Farmer,
