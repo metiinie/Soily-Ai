@@ -4,7 +4,7 @@ export interface OutboundMessageRequest {
   recipient: string;
   body: string;
   language: Language;
-  channel: "sms" | "voice" | "in_app";
+  channel: "sms" | "voice" | "in_app" | "push";
 }
 
 export interface OutboundMessageResult {

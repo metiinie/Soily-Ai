@@ -6,6 +6,7 @@ import {
 } from "@supabase/ssr";
 import crypto from "crypto";
 import type {
+  ActivityType,
   AdviceFeedback,
   Farmer,
   FeedbackScreen,
@@ -15,11 +16,14 @@ import type {
   Plot,
   PlotEvent,
   PlotGeometry,
+  PlotIndicator,
   PlotMedia,
   PlotMessage,
   Season,
+  SeasonActivity,
   SeasonPlan,
   SoilSnapshot,
+  WatchAlertType,
 } from "../types";
 import { getSupabaseEnv, type DataRepository } from "./repository";
 
@@ -154,6 +158,9 @@ export class SupabaseDataRepository implements DataRepository {
         needs_visit: Boolean(row.needs_visit),
         needs_visit_note: (row.needs_visit_note as string | null) ?? null,
         needs_visit_at: (row.needs_visit_at as string | null) ?? null,
+        muted_alert_types: Array.isArray(row.muted_alert_types)
+          ? (row.muted_alert_types as WatchAlertType[])
+          : [],
         created_at: String(row.created_at),
       };
     });
@@ -185,6 +192,9 @@ export class SupabaseDataRepository implements DataRepository {
       needs_visit: Boolean(data.needs_visit),
       needs_visit_note: (data.needs_visit_note as string | null) ?? null,
       needs_visit_at: (data.needs_visit_at as string | null) ?? null,
+      muted_alert_types: Array.isArray(data.muted_alert_types)
+        ? (data.muted_alert_types as WatchAlertType[])
+        : [],
       created_at: String(data.created_at),
     };
   }
@@ -238,6 +248,7 @@ export class SupabaseDataRepository implements DataRepository {
       needs_visit?: boolean;
       needs_visit_note?: string | null;
       needs_visit_at?: string | null;
+      muted_alert_types?: WatchAlertType[];
     }
   ): Promise<Plot | null> {
     const supabase = this.client();
@@ -254,6 +265,9 @@ export class SupabaseDataRepository implements DataRepository {
     if (input.needs_visit !== undefined) patch.needs_visit = input.needs_visit;
     if (input.needs_visit_note !== undefined) patch.needs_visit_note = input.needs_visit_note;
     if (input.needs_visit_at !== undefined) patch.needs_visit_at = input.needs_visit_at;
+    if (input.muted_alert_types !== undefined) {
+      patch.muted_alert_types = input.muted_alert_types;
+    }
 
     const { data, error } = await supabase
       .from("plots")
@@ -560,6 +574,70 @@ export class SupabaseDataRepository implements DataRepository {
       .single();
     if (error) throw new Error(error.message);
     return data as AdviceFeedback;
+  }
+
+  async listActivities(ownerId: string, plotId: string): Promise<SeasonActivity[]> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("season_activities")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .eq("plot_id", plotId)
+      .order("activity_date", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []) as SeasonActivity[];
+  }
+
+  async addActivity(
+    ownerId: string,
+    input: {
+      plot_id: string;
+      season: Season;
+      year: number;
+      crop: string;
+      planting_date: string | null;
+      activity_type: ActivityType;
+      input_type: string;
+      amount: string;
+      activity_date: string;
+      notes: string;
+      voice_path?: string | null;
+    }
+  ): Promise<SeasonActivity> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("season_activities")
+      .insert({ owner_id: ownerId, ...input })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as SeasonActivity;
+  }
+
+  async listIndicators(ownerId: string, plotId: string): Promise<PlotIndicator[]> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("plot_indicators")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .eq("plot_id", plotId)
+      .order("observed_date", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []) as PlotIndicator[];
+  }
+
+  async upsertIndicator(
+    ownerId: string,
+    input: Omit<PlotIndicator, "id" | "owner_id" | "created_at">
+  ): Promise<PlotIndicator> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("plot_indicators")
+      .upsert({ owner_id: ownerId, ...input }, { onConflict: "plot_id,observed_date" })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as PlotIndicator;
   }
 
   async updateProfileLanguage(userId: string, language: Language): Promise<void> {

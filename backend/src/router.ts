@@ -18,13 +18,17 @@ import {
   CreateFarmerSchema,
   CreatePlotEventSchema,
   CreatePlotSchema,
+  CreateSeasonActivitySchema,
   HarvestCreateSchema,
   PhotoCuesSchema,
   UpdateFarmerSchema,
   UpdatePlotSchema,
+  WatchPreferencesSchema,
   type Language,
   type PhotoCues,
 } from "./types";
+import { getThisWeekSummary } from "./watch/calendar-engine";
+import { replayWeekForPlot, runDailyWatchForPlot } from "./watch/watch-engine";
 
 function jsonRes(
   data: unknown,
@@ -61,6 +65,7 @@ const ExplainSchema = z.object({
   question: z.string().trim().min(1).max(500),
   language: z.enum(["en", "am", "om"]).default("en"),
   withAudio: z.boolean().default(true),
+  alertId: z.string().max(120).nullable().optional(),
 });
 
 const TtsSchema = z.object({
@@ -417,7 +422,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
 
   // /api/plots/:id[/subroute]
   const plotMatch = pathname.match(
-    /^\/api\/plots\/([^/]+)(?:\/(snapshot|plan|explain|harvest|events|feedback))?$/
+    /^\/api\/plots\/([^/]+)(?:\/(snapshot|plan|explain|harvest|events|feedback|activities|watch))?$/
   );
   if (plotMatch) {
     const plotId = decodeURIComponent(plotMatch[1]);
@@ -426,18 +431,37 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     if (!plot) return jsonRes({ error: "Plot not found" }, 404, setCookies);
 
     if (!sub && method === "GET") {
-      const [snapshot, plan, harvests, media, messages, events, feedback] = await Promise.all([
-        repo.getLatestSnapshot(user.id, plotId),
-        repo.getLatestPlan(user.id, plotId),
-        repo.listHarvests(user.id, plotId),
-        repo.listPlotMedia(user.id, plotId),
-        repo.listMessages(user.id, plotId),
-        repo.listPlotEvents(user.id, plotId),
-        repo.listFeedback(user.id, plotId),
-      ]);
+      const langParam = url.searchParams.get("lang");
+      const reqLang: Language = langParam === "am" || langParam === "om" ? langParam : "en";
+      const [snapshot, plan, harvests, media, messages, events, feedback, activities, indicators] =
+        await Promise.all([
+          repo.getLatestSnapshot(user.id, plotId),
+          repo.getLatestPlan(user.id, plotId),
+          repo.listHarvests(user.id, plotId),
+          repo.listPlotMedia(user.id, plotId),
+          repo.listMessages(user.id, plotId),
+          repo.listPlotEvents(user.id, plotId),
+          repo.listFeedback(user.id, plotId),
+          repo.listActivities(user.id, plotId),
+          repo.listIndicators(user.id, plotId),
+        ]);
       const harvest_summary = summarizePlotHarvests(plot, harvests);
+      const this_week = getThisWeekSummary({ plot, activities, plan, language: reqLang });
       return jsonRes(
-        { plot, snapshot, plan, harvests, harvest_summary, media, messages, events, feedback },
+        {
+          plot,
+          snapshot,
+          plan,
+          harvests,
+          harvest_summary,
+          media,
+          messages,
+          events,
+          feedback,
+          activities,
+          indicators,
+          this_week,
+        },
         200,
         setCookies
       );
@@ -598,12 +622,15 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       let question = "";
       let language: Language = "en";
       let withAudio = true;
+      let alertId: string | null = null;
 
       if (contentType.includes("multipart/form-data")) {
         const form = await req.formData();
         const audio = form.get("audio");
         const langVal = String(form.get("language") || "en");
         language = langVal === "am" || langVal === "om" ? langVal : "en";
+        const alertVal = form.get("alertId");
+        alertId = alertVal ? String(alertVal) : null;
         const speech = createSpeechProvider();
         if (audio instanceof File && speech.isConfigured()) {
           const { maxAudioBytes } = getCapLimits();
@@ -630,6 +657,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         question = parsed.data.question;
         language = parsed.data.language;
         withAudio = parsed.data.withAudio;
+        alertId = parsed.data.alertId ?? null;
       }
 
       if (!question) return jsonRes({ error: "Question is required" }, 400, setCookies);
@@ -643,12 +671,14 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         );
       }
 
-      const [snapshot, plan, harvests] = await Promise.all([
+      const [snapshot, plan, harvests, events] = await Promise.all([
         repo.getLatestSnapshot(user.id, plotId),
         repo.getLatestPlan(user.id, plotId),
         repo.listHarvests(user.id, plotId),
+        alertId ? repo.listPlotEvents(user.id, plotId) : Promise.resolve([]),
       ]);
       const harvestSummary = summarizePlotHarvests(plot, harvests);
+      const alert = alertId ? events.find((e) => e.id === alertId) ?? null : null;
 
       const userMessage = await repo.addMessage(user.id, {
         plot_id: plotId,
@@ -663,6 +693,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         plan,
         harvests,
         harvestSummary,
+        alert,
         language,
         question,
       });
@@ -774,6 +805,100 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           message_id: parsed.data.message_id ?? null,
         });
         return jsonRes({ feedback: entry }, 201, setCookies);
+      }
+    }
+
+    if (sub === "activities") {
+      if (method === "GET") {
+        const activities = await repo.listActivities(user.id, plotId);
+        return jsonRes({ activities }, 200, setCookies);
+      }
+      if (method === "POST") {
+        const parsed = CreateSeasonActivitySchema.safeParse(await req.json().catch(() => ({})));
+        if (!parsed.success) {
+          return jsonRes(
+            { error: parsed.error.issues[0]?.message || "Invalid season activity" },
+            400,
+            setCookies
+          );
+        }
+        const activity = await repo.addActivity(user.id, {
+          plot_id: plotId,
+          season: parsed.data.season,
+          year: parsed.data.year,
+          crop: parsed.data.crop,
+          planting_date: parsed.data.planting_date ?? null,
+          activity_type: parsed.data.activity_type,
+          input_type: parsed.data.input_type,
+          amount: parsed.data.amount,
+          activity_date: parsed.data.activity_date,
+          notes: parsed.data.notes,
+          voice_path: parsed.data.voice_path ?? null,
+        });
+        return jsonRes({ activity }, 201, setCookies);
+      }
+    }
+
+    if (sub === "watch") {
+      if (method === "GET") {
+        const langParam = url.searchParams.get("lang");
+        const reqLang: Language = langParam === "am" || langParam === "om" ? langParam : "en";
+        const [activities, plan, indicators, events] = await Promise.all([
+          repo.listActivities(user.id, plotId),
+          repo.getLatestPlan(user.id, plotId),
+          repo.listIndicators(user.id, plotId),
+          repo.listPlotEvents(user.id, plotId),
+        ]);
+        const this_week = getThisWeekSummary({ plot, activities, plan, language: reqLang });
+        return jsonRes(
+          {
+            this_week,
+            indicators,
+            events,
+            muted_alert_types: plot.muted_alert_types || [],
+          },
+          200,
+          setCookies
+        );
+      }
+      if (method === "PATCH") {
+        const parsed = WatchPreferencesSchema.safeParse(await req.json().catch(() => ({})));
+        if (!parsed.success) {
+          return jsonRes({ error: "Invalid watch preferences" }, 400, setCookies);
+        }
+        const updated = await repo.updatePlot(user.id, plotId, {
+          muted_alert_types: parsed.data.muted_alert_types,
+        });
+        return jsonRes({ plot: updated }, 200, setCookies);
+      }
+      if (method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          mode?: "daily" | "replay";
+          language?: Language;
+          observedDate?: string;
+          days?: Parameters<typeof replayWeekForPlot>[0]["days"];
+        };
+        const lang: Language =
+          body.language === "am" || body.language === "om" ? body.language : "en";
+        if (body.mode === "replay" && Array.isArray(body.days) && body.days.length > 0) {
+          const result = await replayWeekForPlot({
+            repo,
+            ownerId: user.id,
+            plot,
+            language: lang,
+            days: body.days,
+          });
+          return jsonRes(result, 200, setCookies);
+        }
+        const observedDate = body.observedDate || new Date().toISOString().slice(0, 10);
+        const result = await runDailyWatchForPlot({
+          repo,
+          ownerId: user.id,
+          plot,
+          language: lang,
+          dayInput: { observedDate },
+        });
+        return jsonRes(result, 200, setCookies);
       }
     }
   }

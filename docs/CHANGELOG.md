@@ -2,6 +2,16 @@
 
 All notable changes to Soilly are documented in this file.
 
+## [Phase 2 - Watch] - 2026-12-17
+### Added
+- **Data Files:** `backend/data/crop_calendar.json` (`validated: false`, sample stages & normal rainfall/NDVI ranges for `tef`, `wheat`, `maize`, `sorghum`) and `backend/data/alert_rules.json` (`validated: false`, `dry_spell`, `heavy_rain`, `vegetation_drop`, cooldowns, and per-plot daily/weekly limits).
+- **Cached Weather & Satellite Providers:** Added TTL caching (`backend/src/providers/cache.ts`), licence/rate-limit metadata (`docs/DATA_LICENCES_AND_LIMITS.md`), and strict `no_data` handling when satellite observations are cloudy (`> 40%`) or missing (never guessing).
+- **Database & Repository (`004_watch.sql`, `001_initial_schema.sql`):** Added `season_activities` and `plot_indicators` tables with RLS plus `muted_alert_types` on `plots`.
+- **Watch Engine (`backend/src/watch/calendar-engine.ts`, `watch-engine.ts`):** Computes `"This Week"` crop stage & next action, runs daily condition comparisons vs stage normal and peer median NDVI, enforces cooldown deduplication & alert limits, generates short text + private TTS voice audio, dispatches push/in-app via `MessagingProvider`, and records alert data in `plot_events`.
+- **Explain `"Why this alert?"`:** Extended `ExplainContext` and `MockLlmProvider` with `alertId` grounding so farmers get voice explanations directly from the alert's stored data.
+- **Frontend Watch UI (`frontend/src/components/WatchSection.tsx`):** Added `"This Week"` card, `"Season Activity Log"` (crop, planting date, inputs by voice or typing), Watch Alert feed with Listen button, `"Why this alert?"` link, mute toggles, and Web Notification opt-in, plus `en`/`am`/`om` i18n strings (`NEEDS NATIVE REVIEW`).
+- **Tests:** Added `backend/tests/unit/watch.test.ts` covering caching, cloudy `no_data` invariance, 7-day sample replay with zero duplicates, alert muting, and voice alert explanations.
+
 ## [Phase 1 - Field Pilot Readiness] - 2026-12-17
 ### Added
 - **Strict Rules Validation:** `assertValidAgronomyRules()` runs on server startup and supports `SOILY_RULES_PATH`, failing loudly if schema is invalid or `validated: true` still contains `SAMPLE` placeholders. Demo banner hides only when `validated === true`.

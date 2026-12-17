@@ -214,5 +214,32 @@
     "consentedAt": "ፈቃድ የተሰጠበት ጊዜ",
     "withdrawBtn": "ሰርዝ እና አስወግድ",
     "withdrawConfirm": "ይህን ገበሬ እና ሁሉንም የተገናኙ ማሳዎች፣ ፎቶዎች እና የምርት መረጃዎች መሰረዝ ይፈልጋሉ?"
+  },
+  "watch": {
+    "thisWeekTitle": "በዚህ ሳምንት በማሳዎ ላይ",
+    "daysAfterPlanting": "ከተዘራበት ቀን በኋላ",
+    "nextActionLabel": "ቀጣይ እርምጃ",
+    "rainIndicator": "የ7 ቀን ዝናብ",
+    "vegIndicator": "የሳተላይት አረንጓዴነት",
+    "noData": "መረጃ የለም (ደመና ወይም የጎደለ)",
+    "activityLogTitle": "የወቅት ተግባራት መዝገብ",
+    "activityType": "ተግባር",
+    "cropLabel": "ሰብል",
+    "plantingDate": "የተዘራበት ቀን",
+    "inputType": "የገባ ግብዓት (በድምጽ ወይም በጽሑፍ)",
+    "inputAmount": "መጠን (ምሳሌ 50 ኪ.ግ NPS)",
+    "activityDate": "ቀን",
+    "saveActivity": "ተግባሩን አስቀምጥ",
+    "noActivities": "ገና የተመዘገበ ተግባር የለም።",
+    "alertsTitle": "የክትትል ማስጠንቀቂያዎች (Watch)",
+    "runCheck": "ዛሬን ፈትሽ",
+    "enablePush": "ማሳወቂያ አብራ",
+    "pushEnabled": "ማሳወቂያ በርቷል",
+    "noAlerts": "ሁሉም ሰላም ነው — አሁን ማስጠንቀቂያ የለም።",
+    "whyAlert": "ይህ ማስጠንቀቂያ ለምን?",
+    "muteLabel": "ማስጠንቀቂያዎችን ዝጋ",
+    "typeDrySpell": "ድርቅ",
+    "typeHeavyRain": "ከባድ ዝናብ",
+    "typeVegDrop": "የአረንጓዴነት መቀነስ"
   }
 }

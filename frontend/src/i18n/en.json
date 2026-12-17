@@ -214,5 +214,32 @@
     "consentedAt": "Consented at",
     "withdrawBtn": "Withdraw & Delete",
     "withdrawConfirm": "Delete this farmer and all linked plots, photos, and harvest records?"
+  },
+  "watch": {
+    "thisWeekTitle": "This Week on Your Plot",
+    "daysAfterPlanting": "days after planting",
+    "nextActionLabel": "Next action",
+    "rainIndicator": "7-day rain",
+    "vegIndicator": "Satellite greenness",
+    "noData": "No data (cloudy or missing)",
+    "activityLogTitle": "Season Activity Log",
+    "activityType": "Activity",
+    "cropLabel": "Crop",
+    "plantingDate": "Planting date",
+    "inputType": "Input applied (voice or text)",
+    "inputAmount": "Amount (e.g. 50 kg NPS)",
+    "activityDate": "Date",
+    "saveActivity": "Save Activity",
+    "noActivities": "No season activities logged yet.",
+    "alertsTitle": "Watch Alerts",
+    "runCheck": "Check Today",
+    "enablePush": "Enable Alerts",
+    "pushEnabled": "Push enabled",
+    "noAlerts": "All quiet — no action alerts right now.",
+    "whyAlert": "Why this alert?",
+    "muteLabel": "Mute alert types",
+    "typeDrySpell": "Dry spell",
+    "typeHeavyRain": "Heavy rain",
+    "typeVegDrop": "Vegetation drop"
   }
 }

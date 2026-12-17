@@ -214,5 +214,32 @@
     "consentedAt": "Yeroo eeyyamame",
     "withdrawBtn": "Haqi fi Balleessi",
     "withdrawConfirm": "Qonnaan bulaa kanaa fi maasii, suuraa fi galmee oomishaa isaa hunda balleessuu barbaaddaa?"
+  },
+  "watch": {
+    "thisWeekTitle": "Torban Kana Maasii Kee Irratti",
+    "daysAfterPlanting": "guyyoota facaasaa booda",
+    "nextActionLabel": "Tarkaanfii itti aanu",
+    "rainIndicator": "Rooba guyyoota 7",
+    "vegIndicator": "Magariisummaa saatalaayitii",
+    "noData": "Daataan hin jiru (duumessa ykn dhabame)",
+    "activityLogTitle": "Galmee Hojii Waqtii",
+    "activityType": "Hojii",
+    "cropLabel": "Midhaan",
+    "plantingDate": "Guyyaa facaasaa",
+    "inputType": "Galtee kenname (sagalee ykn barreeffama)",
+    "inputAmount": "Hanga (fkn 50 kg NPS)",
+    "activityDate": "Guyyaa",
+    "saveActivity": "Hojii Olkaa'i",
+    "noActivities": "Hojiin waqtii hin galmoofne.",
+    "alertsTitle": "Akeekkachiisa Hordoffii (Watch)",
+    "runCheck": "Har'a Sakatta'i",
+    "enablePush": "Beeksisa Bani",
+    "pushEnabled": "Beeksisni banameera",
+    "noAlerts": "Nagaa dha — yeroo ammaa akeekkachiisni hin jiru.",
+    "whyAlert": "Akeekkachiisni kun maaliif?",
+    "muteLabel": "Gosa akeekkachiisaa cufi",
+    "typeDrySpell": "Hongee",
+    "typeHeavyRain": "Rooba cimaa",
+    "typeVegDrop": "Hir'ina magariisummaa"
   }
 }

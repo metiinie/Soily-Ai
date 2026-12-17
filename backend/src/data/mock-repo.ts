@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import type {
+  ActivityType,
   AdviceFeedback,
   Farmer,
   FeedbackScreen,
@@ -11,13 +12,16 @@ import type {
   Plot,
   PlotEvent,
   PlotGeometry,
+  PlotIndicator,
   PlotMedia,
   PlotMessage,
   Role,
   Season,
+  SeasonActivity,
   SeasonPlan,
   SoilSnapshot,
   UserProfile,
+  WatchAlertType,
 } from "../types";
 import type { DataRepository } from "./repository";
 import { SEED_FARMERS, SEED_PLOTS, SEED_SNAPSHOTS, SEED_USERS } from "./seed-data";
@@ -37,6 +41,8 @@ interface LocalDbState {
   harvest_records: HarvestRecord[];
   plot_events?: PlotEvent[];
   advice_feedback?: AdviceFeedback[];
+  season_activities?: SeasonActivity[];
+  plot_indicators?: PlotIndicator[];
 }
 
 function getDataPaths() {
@@ -69,6 +75,8 @@ function createInitialDb(): LocalDbState {
     harvest_records: [],
     plot_events: [],
     advice_feedback: [],
+    season_activities: [],
+    plot_indicators: [],
   };
 }
 
@@ -221,6 +229,12 @@ export class MockDataRepository implements DataRepository {
       if (db.advice_feedback) {
         db.advice_feedback = db.advice_feedback.filter((f) => !removedPlotIds.has(f.plot_id));
       }
+      if (db.season_activities) {
+        db.season_activities = db.season_activities.filter((a) => !removedPlotIds.has(a.plot_id));
+      }
+      if (db.plot_indicators) {
+        db.plot_indicators = db.plot_indicators.filter((i) => !removedPlotIds.has(i.plot_id));
+      }
       return true;
     });
   }
@@ -306,6 +320,7 @@ export class MockDataRepository implements DataRepository {
       needs_visit?: boolean;
       needs_visit_note?: string | null;
       needs_visit_at?: string | null;
+      muted_alert_types?: WatchAlertType[];
     }
   ): Promise<Plot | null> {
     return mutateDb((db) => {
@@ -325,6 +340,9 @@ export class MockDataRepository implements DataRepository {
           ? { needs_visit_note: input.needs_visit_note }
           : {}),
         ...(input.needs_visit_at !== undefined ? { needs_visit_at: input.needs_visit_at } : {}),
+        ...(input.muted_alert_types !== undefined
+          ? { muted_alert_types: input.muted_alert_types }
+          : {}),
       };
       db.plots[idx] = updated;
       return updated;
@@ -633,6 +651,93 @@ export class MockDataRepository implements DataRepository {
       if (!db.advice_feedback) db.advice_feedback = [];
       db.advice_feedback.push(entry);
       return entry;
+    });
+  }
+
+  async listActivities(ownerId: string, plotId: string): Promise<SeasonActivity[]> {
+    const db = await readDb();
+    return (db.season_activities || [])
+      .filter((a) => a.owner_id === ownerId && a.plot_id === plotId)
+      .sort((a, b) => b.activity_date.localeCompare(a.activity_date));
+  }
+
+  async addActivity(
+    ownerId: string,
+    input: {
+      plot_id: string;
+      season: Season;
+      year: number;
+      crop: string;
+      planting_date: string | null;
+      activity_type: ActivityType;
+      input_type: string;
+      amount: string;
+      activity_date: string;
+      notes: string;
+      voice_path?: string | null;
+    }
+  ): Promise<SeasonActivity> {
+    return mutateDb((db) => {
+      const plot = db.plots.find((p) => p.id === input.plot_id && p.owner_id === ownerId);
+      if (!plot) throw new Error("Plot not found");
+      const entry: SeasonActivity = {
+        id: crypto.randomUUID(),
+        owner_id: ownerId,
+        plot_id: input.plot_id,
+        season: input.season,
+        year: input.year,
+        crop: input.crop,
+        planting_date: input.planting_date,
+        activity_type: input.activity_type,
+        input_type: input.input_type,
+        amount: input.amount,
+        activity_date: input.activity_date,
+        notes: input.notes,
+        voice_path: input.voice_path ?? null,
+        created_at: new Date().toISOString(),
+      };
+      if (!db.season_activities) db.season_activities = [];
+      db.season_activities.push(entry);
+      return entry;
+    });
+  }
+
+  async listIndicators(ownerId: string, plotId: string): Promise<PlotIndicator[]> {
+    const db = await readDb();
+    return (db.plot_indicators || [])
+      .filter((i) => i.owner_id === ownerId && i.plot_id === plotId)
+      .sort((a, b) => b.observed_date.localeCompare(a.observed_date));
+  }
+
+  async upsertIndicator(
+    ownerId: string,
+    input: Omit<PlotIndicator, "id" | "owner_id" | "created_at">
+  ): Promise<PlotIndicator> {
+    return mutateDb((db) => {
+      const plot = db.plots.find((p) => p.id === input.plot_id && p.owner_id === ownerId);
+      if (!plot) throw new Error("Plot not found");
+      if (!db.plot_indicators) db.plot_indicators = [];
+      const existingIdx = db.plot_indicators.findIndex(
+        (i) =>
+          i.owner_id === ownerId &&
+          i.plot_id === input.plot_id &&
+          i.observed_date === input.observed_date
+      );
+      const record: PlotIndicator = {
+        ...input,
+        id: existingIdx >= 0 ? db.plot_indicators[existingIdx].id : crypto.randomUUID(),
+        owner_id: ownerId,
+        created_at:
+          existingIdx >= 0
+            ? db.plot_indicators[existingIdx].created_at
+            : new Date().toISOString(),
+      };
+      if (existingIdx >= 0) {
+        db.plot_indicators[existingIdx] = record;
+      } else {
+        db.plot_indicators.push(record);
+      }
+      return record;
     });
   }
 

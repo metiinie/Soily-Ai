@@ -15,6 +15,7 @@ import {
   Flag,
 } from "lucide-react";
 import { AdviceFeedbackCard } from "@/components/AdviceFeedbackCard";
+import { WatchSection } from "@/components/WatchSection";
 import { useApp } from "@/components/AppContext";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
 import { DemoGuidanceBanner } from "@/components/DemoGuidanceBanner";
@@ -24,10 +25,14 @@ import type {
   Confidence,
   PhotoCues,
   Plot,
+  PlotEvent,
+  PlotIndicator,
   PlotMedia,
   Season,
+  SeasonActivity,
   SeasonPlan,
   SoilSnapshot,
+  ThisWeekSummary,
 } from "@/lib/types";
 
 const COLOUR_OPTIONS = ["Dark brown", "Reddish brown", "Dark grey / black", "Light brown / sandy"];
@@ -76,6 +81,11 @@ export default function PlotDetailPage() {
   const [editVillage, setEditVillage] = useState("");
   const [visitNote, setVisitNote] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+
+  const [thisWeek, setThisWeek] = useState<ThisWeekSummary | null>(null);
+  const [activities, setActivities] = useState<SeasonActivity[]>([]);
+  const [indicators, setIndicators] = useState<PlotIndicator[]>([]);
+  const [events, setEvents] = useState<PlotEvent[]>([]);
 
   const fetchSnapshot = useCallback(
     async (force = false) => {
@@ -140,7 +150,7 @@ export default function PlotDetailPage() {
     let active = true;
     (async () => {
       try {
-        const res = await fetch(`/api/plots/${id}`, { cache: "no-store" });
+        const res = await fetch(`/api/plots/${id}?lang=${language}`, { cache: "no-store" });
         if (res.status === 401) {
           router.replace("/login");
           return;
@@ -151,9 +161,17 @@ export default function PlotDetailPage() {
           snapshot: SoilSnapshot | null;
           plan: SeasonPlan | null;
           media: PlotMedia[];
+          activities?: SeasonActivity[];
+          indicators?: PlotIndicator[];
+          events?: PlotEvent[];
+          this_week?: ThisWeekSummary | null;
         };
         if (!active) return;
         setPlot(data.plot);
+        setThisWeek(data.this_week ?? null);
+        setActivities(data.activities || []);
+        setIndicators(data.indicators || []);
+        setEvents(data.events || []);
         setEditPlotName(data.plot.name);
         setEditAreaHa(String(data.plot.area_ha));
         setEditLastCrop(data.plot.last_crop || "");
@@ -906,6 +924,17 @@ export default function PlotDetailPage() {
       </section>
 
       <AdviceFeedbackCard plotId={id} screen="plan" planId={plan?.id ?? null} />
+
+      <WatchSection
+        plotId={id}
+        season={season}
+        defaultCrop={plan?.crop || plot.last_crop || "tef"}
+        initialThisWeek={thisWeek}
+        initialActivities={activities}
+        initialIndicators={indicators}
+        initialEvents={events}
+        initialMutedTypes={plot.muted_alert_types || []}
+      />
     </div>
   );
 }

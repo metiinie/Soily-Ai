@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS public.plots (
   needs_visit BOOLEAN NOT NULL DEFAULT false,
   needs_visit_note TEXT,
   needs_visit_at TIMESTAMPTZ,
+  muted_alert_types JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -144,6 +145,49 @@ CREATE TABLE IF NOT EXISTS public.advice_feedback (
 
 CREATE INDEX IF NOT EXISTS advice_feedback_plot_idx ON public.advice_feedback (plot_id, created_at DESC);
 
+-- 11. Season Activities (Watch season log)
+CREATE TABLE IF NOT EXISTS public.season_activities (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plot_id UUID NOT NULL REFERENCES public.plots(id) ON DELETE CASCADE,
+  season TEXT NOT NULL CHECK (season IN ('Meher', 'Belg')),
+  year INT NOT NULL,
+  crop TEXT NOT NULL,
+  planting_date DATE,
+  activity_type TEXT NOT NULL CHECK (activity_type IN ('planting', 'fertilizer', 'weeding', 'compost', 'irrigation', 'other')),
+  input_type TEXT DEFAULT '',
+  amount TEXT DEFAULT '',
+  activity_date DATE NOT NULL,
+  notes TEXT DEFAULT '',
+  voice_path TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS season_activities_plot_idx ON public.season_activities (plot_id, activity_date DESC);
+
+-- 12. Plot Indicators (Watch daily condition vs crop stage normal)
+CREATE TABLE IF NOT EXISTS public.plot_indicators (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plot_id UUID NOT NULL REFERENCES public.plots(id) ON DELETE CASCADE,
+  observed_date DATE NOT NULL,
+  crop TEXT NOT NULL,
+  crop_stage_id TEXT NOT NULL,
+  days_after_planting INT,
+  rain_7d_mm NUMERIC(8, 2),
+  rain_status TEXT NOT NULL CHECK (rain_status IN ('low', 'normal', 'high', 'no_data')),
+  weather_confidence TEXT NOT NULL CHECK (weather_confidence IN ('low', 'medium', 'high')),
+  ndvi_range JSONB,
+  peer_median_ndvi NUMERIC(5, 3),
+  vegetation_status TEXT NOT NULL CHECK (vegetation_status IN ('below_normal', 'normal', 'above_normal', 'no_data')),
+  satellite_confidence TEXT NOT NULL CHECK (satellite_confidence IN ('low', 'medium', 'high')),
+  raw_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (plot_id, observed_date)
+);
+
+CREATE INDEX IF NOT EXISTS plot_indicators_plot_idx ON public.plot_indicators (plot_id, observed_date DESC);
+
 -- ==============================================================================
 -- Row-Level Security (RLS)
 -- Users see ONLY their own profile, farmers, plots, media, snapshots, plans,
@@ -159,6 +203,8 @@ ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.harvest_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.plot_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.advice_feedback ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.season_activities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.plot_indicators ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "profiles_own_all" ON public.profiles
   FOR ALL USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
@@ -188,6 +234,12 @@ CREATE POLICY "plot_events_own_all" ON public.plot_events
   FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
 
 CREATE POLICY "advice_feedback_own_all" ON public.advice_feedback
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "season_activities_own_all" ON public.season_activities
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "plot_indicators_own_all" ON public.plot_indicators
   FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
 
 -- ==============================================================================

@@ -1,0 +1,291 @@
+{
+  "calendar_version": "0.1.0-sample",
+  "validated": false,
+  "source_system": "SAMPLE",
+  "source_note": "SAMPLE crop calendar for Watch demo only. Replace with validated EIAR/regional extension calendars and set validated: true.",
+  "crops": [
+    {
+      "crop": "tef",
+      "status": "SAMPLE",
+      "total_days": 115,
+      "stages": [
+        {
+          "stage_id": "sowing_emergence",
+          "day_from": 0,
+          "day_to": 20,
+          "label": {
+            "en": "Sowing & Emergence",
+            "am": "ዘር እና መብቀል",
+            "om": "Facaasaa fi Biqila"
+          },
+          "next_action": {
+            "en": "Keep seedbed firm and watch moisture for even germination.",
+            "am": "ለእኩል መብቀል የመሬቱን እርጥበት ይከታተሉ።",
+            "om": "Walqixa biqiluuf jiidhina biyyoo hordofi."
+          },
+          "normal_rain_7d_mm_range": [15, 45],
+          "normal_ndvi_range": [0.15, 0.30]
+        },
+        {
+          "stage_id": "tillering_weeding",
+          "day_from": 21,
+          "day_to": 50,
+          "label": {
+            "en": "Tillering & Early Weeding",
+            "am": "መንዘር እና አረም ማጽዳት",
+            "om": "Damee Baasuu fi Aramaa"
+          },
+          "next_action": {
+            "en": "Weed early and check if Urea top-dressing is planned per your validated package.",
+            "am": "በጊዜው ያርሙ እና በእቅድዎ መሰረት የዩሪያ መጨመሪያ ሰዓት መድረሱን ያረጋግጡ።",
+            "om": "Yeroon arami, yoo karoora keessa jiraate xaa'oo Yuuriyaa hordofi."
+          },
+          "normal_rain_7d_mm_range": [20, 55],
+          "normal_ndvi_range": [0.30, 0.55]
+        },
+        {
+          "stage_id": "heading_flowering",
+          "day_from": 51,
+          "day_to": 85,
+          "label": {
+            "en": "Heading & Flowering",
+            "am": "አበባ እና እሸት መያዝ",
+            "om": "Daraaraa fi Mataa Baasuu"
+          },
+          "next_action": {
+            "en": "Watch for dry spells or lodging after heavy rain.",
+            "am": "ድርቅ ወይም ከባድ ዝናብ ሰብሉን እንዳያጋድም ይከታተሉ።",
+            "om": "Hongee ykn rooba cimaan midhaan akka hin kuffisne hordofi."
+          },
+          "normal_rain_7d_mm_range": [18, 50],
+          "normal_ndvi_range": [0.45, 0.72]
+        },
+        {
+          "stage_id": "grain_fill_ripening",
+          "day_from": 86,
+          "day_to": 120,
+          "label": {
+            "en": "Grain Fill & Ripening",
+            "am": "ፍሬ መሙላት እና መብሰል",
+            "om": "Firii Guutuu fi Bilchaachuu"
+          },
+          "next_action": {
+            "en": "Prepare clean threshing ground and watch for late heavy rain before harvest.",
+            "am": "ከመከር በፊት አውድማ ያዘጋጁ እና ዘግይቶ የሚመጣ ከባድ ዝናብን ይጠብቁ።",
+            "om": "Haamaa dura oobdii qopheessi, rooba boodaa hordofi."
+          },
+          "normal_rain_7d_mm_range": [5, 25],
+          "normal_ndvi_range": [0.25, 0.50]
+        }
+      ]
+    },
+    {
+      "crop": "wheat",
+      "status": "SAMPLE",
+      "total_days": 125,
+      "stages": [
+        {
+          "stage_id": "sowing_emergence",
+          "day_from": 0,
+          "day_to": 20,
+          "label": {
+            "en": "Sowing & Emergence",
+            "am": "ዘር እና መብቀል",
+            "om": "Facaasaa fi Biqila"
+          },
+          "next_action": {
+            "en": "Check row emergence and drain any standing water.",
+            "am": "በመስመር መብቀሉን ያረጋግጡ እና የቆመ ውሃ ካለ ያንጠፍጥፉ።",
+            "om": "Sararaan biqiluu mirkaneessi, bishaan ciise yaa'i."
+          },
+          "normal_rain_7d_mm_range": [18, 50],
+          "normal_ndvi_range": [0.18, 0.32]
+        },
+        {
+          "stage_id": "tillering_weeding",
+          "day_from": 21,
+          "day_to": 55,
+          "label": {
+            "en": "Tillering & Weeding",
+            "am": "መንዘር እና አረም",
+            "om": "Damee Baasuu fi Aramaa"
+          },
+          "next_action": {
+            "en": "Remove broadleaf weeds and inspect leaves for early yellow rust signs.",
+            "am": "አረም ያስወግዱ እና ቅጠሉ ላይ የዋግ ምልክት አለመኖሩን ይመልከቱ።",
+            "om": "Aramaa buqqisi, mallattoo wagii baala irratti ilaali."
+          },
+          "normal_rain_7d_mm_range": [20, 60],
+          "normal_ndvi_range": [0.35, 0.62]
+        },
+        {
+          "stage_id": "booting_flowering",
+          "day_from": 56,
+          "day_to": 90,
+          "label": {
+            "en": "Booting & Flowering",
+            "am": "ዛላ መውጣት እና አበባ",
+            "om": "Mataa Baasuu fi Daraaraa"
+          },
+          "next_action": {
+            "en": "Monitor moisture and check for rust during humid weeks.",
+            "am": "እርጥበት እና ዋግ በሽታን በቅርበት ይከታተሉ።",
+            "om": "Jiidhinaa fi dhukkuba wagii torban jiidha qabu keessatti hordofi."
+          },
+          "normal_rain_7d_mm_range": [15, 50],
+          "normal_ndvi_range": [0.50, 0.78]
+        },
+        {
+          "stage_id": "grain_fill_ripening",
+          "day_from": 91,
+          "day_to": 135,
+          "label": {
+            "en": "Grain Fill & Harvest Prep",
+            "am": "ፍሬ መሙላት እና መከር ዝግጅት",
+            "om": "Firii Guutuu fi Qophii Haamaa"
+          },
+          "next_action": {
+            "en": "Plan timely harvest as heads turn golden to avoid shattering.",
+            "am": "ዛላው ሲበስል ሳይረግፍ ለመሰብሰብ ቀን ይያዙ።",
+            "om": "Mataa yeroo bilchaatu osoo hin harcaane haamuuf qophaa'i."
+          },
+          "normal_rain_7d_mm_range": [5, 25],
+          "normal_ndvi_range": [0.25, 0.52]
+        }
+      ]
+    },
+    {
+      "crop": "maize",
+      "status": "SAMPLE",
+      "total_days": 140,
+      "stages": [
+        {
+          "stage_id": "emergence_early_veg",
+          "day_from": 0,
+          "day_to": 30,
+          "label": {
+            "en": "Emergence & Early Growth",
+            "am": "መብቀል እና የመጀመሪያ እድገት",
+            "om": "Biqila fi Guddina Jalqabaa"
+          },
+          "next_action": {
+            "en": "Check plant spacing and weed early around young maize.",
+            "am": "በችግኞች መካከል ያለውን ክፍተት ይመልከቱ እና ቀድመው ያርሙ።",
+            "om": "Fageenya biqiltuu ilaali, yeroon arami."
+          },
+          "normal_rain_7d_mm_range": [20, 55],
+          "normal_ndvi_range": [0.18, 0.36]
+        },
+        {
+          "stage_id": "knee_high_vegetative",
+          "day_from": 31,
+          "day_to": 65,
+          "label": {
+            "en": "Vegetative & Side-Dress Window",
+            "am": "የቅጠል እድገት እና የዩሪያ ወቅት",
+            "om": "Guddina Baalaa fi Yeroo Yuuriyaa"
+          },
+          "next_action": {
+            "en": "Check leaves for fall armyworm and ensure good drainage.",
+            "am": "በቅጠሉ ላይ የአሜሪካ መጤ ተምች ምልክት አለመኖሩን ይመልከቱ።",
+            "om": "Raammoo fall armyworm baala irratti sakatta'i."
+          },
+          "normal_rain_7d_mm_range": [22, 60],
+          "normal_ndvi_range": [0.40, 0.70]
+        },
+        {
+          "stage_id": "tasseling_silking",
+          "day_from": 66,
+          "day_to": 100,
+          "label": {
+            "en": "Tasseling & Silking",
+            "am": "አበባ እና ጸጉር መውጣት",
+            "om": "Daraaraa fi Rifeensa Baasuu"
+          },
+          "next_action": {
+            "en": "Critical moisture stage — watch closely for dry spells.",
+            "am": "ውሃ በጣም የሚያስፈልግበት ደረጃ ነው፤ ድርቅ ካለ ይከታተሉ።",
+            "om": "Sadarkaa bishaan baay'ee barbaachisu — hongee hordofi."
+          },
+          "normal_rain_7d_mm_range": [20, 55],
+          "normal_ndvi_range": [0.55, 0.82]
+        },
+        {
+          "stage_id": "maturity_harvest",
+          "day_from": 101,
+          "day_to": 150,
+          "label": {
+            "en": "Grain Fill & Dry-Down",
+            "am": "ፍሬ መሙላት እና መድረቅ",
+            "om": "Firii Guutuu fi Goggoguu"
+          },
+          "next_action": {
+            "en": "Prepare dry storage and harvest when husks turn brown.",
+            "am": "ደረቅ ማከማቻ ያዘጋጁ እና ቅርፊቱ ሲደርቅ ይሰብስቡ።",
+            "om": "Kuusaa gogaa qopheessi, yoo goggogu haami."
+          },
+          "normal_rain_7d_mm_range": [5, 25],
+          "normal_ndvi_range": [0.25, 0.55]
+        }
+      ]
+    },
+    {
+      "crop": "sorghum",
+      "status": "SAMPLE",
+      "total_days": 145,
+      "stages": [
+        {
+          "stage_id": "emergence_establishment",
+          "day_from": 0,
+          "day_to": 30,
+          "label": {
+            "en": "Emergence & Establishment",
+            "am": "መብቀል እና መቆም",
+            "om": "Biqila fi Dhaabbachuu"
+          },
+          "next_action": {
+            "en": "Maintain tie-ridges to hold rainfall around young plants.",
+            "am": "የዝናብ ውሃ ለመያዝ የማሳ ቦዮችን ያስተካክሉ።",
+            "om": "Bishaan roobaa qabachuuf bo'oo sirreessi."
+          },
+          "normal_rain_7d_mm_range": [12, 45],
+          "normal_ndvi_range": [0.16, 0.34]
+        },
+        {
+          "stage_id": "vegetative_weeding",
+          "day_from": 31,
+          "day_to": 75,
+          "label": {
+            "en": "Vegetative & Striga Check",
+            "am": "እድገት እና የአከንችራ (Striga) ክትትል",
+            "om": "Guddinaa fi Hordoffii Striga"
+          },
+          "next_action": {
+            "en": "Uproot Striga weeds before they flower and keep soil covered.",
+            "am": "አከንችራ አረም ከማበቡ በፊት ይንቀሉ።",
+            "om": "Arama Striga osoo hin daraarin buqqisi."
+          },
+          "normal_rain_7d_mm_range": [15, 50],
+          "normal_ndvi_range": [0.32, 0.62]
+        },
+        {
+          "stage_id": "flowering_grain_fill",
+          "day_from": 76,
+          "day_to": 150,
+          "label": {
+            "en": "Flowering, Grain Fill & Harvest",
+            "am": "አበባ፣ ፍሬ እና መከር",
+            "om": "Daraaraa, Firii fi Haamaa"
+          },
+          "next_action": {
+            "en": "Watch for bird damage as heads fill and prepare dry storage.",
+            "am": "ፍሬ ሲሞላ ወፎችን ይጠብቁ እና ደረቅ ማከማቻ ያዘጋጁ።",
+            "om": "Yeroo firiin guutu simbirroota eegi, kuusaa qopheessi."
+          },
+          "normal_rain_7d_mm_range": [10, 40],
+          "normal_ndvi_range": [0.35, 0.68]
+        }
+      ]
+    }
+  ]
+}

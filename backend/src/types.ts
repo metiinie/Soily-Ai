@@ -35,6 +35,8 @@ export interface GeoPolygon {
 
 export type PlotGeometry = GeoPoint | GeoPolygon;
 
+export type WatchAlertType = "dry_spell" | "heavy_rain" | "vegetation_drop";
+
 export interface Plot {
   id: string;
   owner_id: string;
@@ -50,6 +52,7 @@ export interface Plot {
   needs_visit?: boolean;
   needs_visit_note?: string | null;
   needs_visit_at?: string | null;
+  muted_alert_types?: WatchAlertType[];
   created_at: string;
 }
 
@@ -200,6 +203,65 @@ export interface PlotHarvestSummary {
   analytics_only_note: string;
 }
 
+export type ActivityType =
+  | "planting"
+  | "fertilizer"
+  | "weeding"
+  | "compost"
+  | "irrigation"
+  | "other";
+
+export interface SeasonActivity {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  season: Season;
+  year: number;
+  crop: string;
+  planting_date: string | null;
+  activity_type: ActivityType;
+  input_type: string;
+  amount: string;
+  activity_date: string;
+  notes: string;
+  voice_path?: string | null;
+  created_at: string;
+}
+
+export interface PlotIndicator {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  observed_date: string;
+  crop: string;
+  crop_stage_id: string;
+  days_after_planting: number | null;
+  rain_7d_mm: number | null;
+  rain_status: "low" | "normal" | "high" | "no_data";
+  weather_confidence: Confidence;
+  ndvi_range: [number, number] | null;
+  peer_median_ndvi: number | null;
+  vegetation_status: "below_normal" | "normal" | "above_normal" | "no_data";
+  satellite_confidence: Confidence;
+  raw_data: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ThisWeekSummary {
+  crop: CropId;
+  crop_stage_id: string;
+  stage_label: string;
+  days_after_planting: number | null;
+  planting_date: string | null;
+  next_action: string;
+  normal_rain_7d_mm_range: [number, number];
+  normal_ndvi_range: [number, number];
+  validated: boolean;
+  calendar_version: string;
+  source_system: string;
+  has_planting_date: boolean;
+}
+
 export interface PlotEvent {
   id: string;
   owner_id: string;
@@ -257,6 +319,28 @@ export const UpdatePlotSchema = z.object({
   problems: z.string().trim().max(300).optional(),
   needs_visit: z.boolean().optional(),
   needs_visit_note: z.string().trim().max(300).nullable().optional(),
+});
+
+export const CreateSeasonActivitySchema = z.object({
+  season: z.enum(["Meher", "Belg"]).default("Meher"),
+  year: z.number().int().min(2020).max(2100).default(new Date().getFullYear()),
+  crop: z.string().trim().min(1).max(80),
+  planting_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  activity_type: z
+    .enum(["planting", "fertilizer", "weeding", "compost", "irrigation", "other"])
+    .default("other"),
+  input_type: z.string().trim().max(120).default(""),
+  amount: z.string().trim().max(120).default(""),
+  activity_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .default(() => new Date().toISOString().slice(0, 10)),
+  notes: z.string().trim().max(300).default(""),
+  voice_path: z.string().max(300).nullable().optional(),
+});
+
+export const WatchPreferencesSchema = z.object({
+  muted_alert_types: z.array(z.enum(["dry_spell", "heavy_rain", "vegetation_drop"])),
 });
 
 export const AdviceFeedbackCreateSchema = z

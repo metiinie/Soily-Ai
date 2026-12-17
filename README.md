@@ -119,6 +119,7 @@ npm run test:e2e
 - [Soilly Context & Rules](docs/CONTEXT.md) — Core context, rules, units, stack, and working style
 - [Product Identity & Principles](docs/PRODUCT_IDENTITY.md) — Plot-first, decision-driven, explainable, harvest-informed architecture and rule boundaries
 - [Deployment, Backups & Monitoring](docs/DEPLOYMENT_AND_BACKUPS.md) — Staging/production setup, database backups, error tracking, spending caps, and CSV i18n export
+- [Data Licences & Limits](docs/DATA_LICENCES_AND_LIMITS.md) — Weather, satellite, soil, speech, and messaging dataset licences, caching, and missing/cloudy policy
 - [Translations for Native Review (CSV)](docs/translations-needs-native-review.csv) — Exported `NEEDS NATIVE REVIEW` strings (`npm run i18n:export-csv` in `frontend/`)
 - [Pilot Plan](docs/pilot-plan.md) — Meher pilot scope (Amhara & Oromia, tef & wheat, 10–20 plots, 2–3 DAs), roles, timeline, and 5 success metrics
 - [Farmer Consent Text](docs/farmer-consent.md) — Plain-language consent script, withdrawal terms, and Amharic/Afaan Oromo translation table (`NEEDS NATIVE REVIEW`)

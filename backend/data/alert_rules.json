@@ -1,0 +1,71 @@
+{
+  "rules_version": "0.1.0-sample",
+  "validated": false,
+  "source_system": "SAMPLE",
+  "source_note": "SAMPLE alert rules for Watch demo only. Validate thresholds per agro-ecology before production advisories.",
+  "limits": {
+    "max_alerts_per_plot_per_day": 2,
+    "max_alerts_per_plot_per_week": 3
+  },
+  "rules": [
+    {
+      "rule_id": "WATCH-DRY-01",
+      "alert_type": "dry_spell",
+      "status": "SAMPLE",
+      "severity": "warning",
+      "condition": "dry_spell",
+      "rain_7d_max_mm": 8,
+      "min_dry_days": 5,
+      "cooldown_days": 4,
+      "title": {
+        "en": "Dry spell detected",
+        "am": "የድርቅ ሁኔታ ታይቷል",
+        "om": "Hongeen gabaabaa mul'ateera"
+      },
+      "message_template": {
+        "en": "Sample watch: {plot_name} ({stage_label}) received ~{rain_7d_mm} mm over 7 days ({dry_days} dry days), below normal ({normal_rain_range} mm). Conserve moisture or check with a DA.",
+        "am": "የሙከራ ማስጠንቀቂያ፦ {plot_name} ({stage_label}) ባለፉት 7 ቀናት ~{rain_7d_mm} ሚሜ ዝናብ ({dry_days} ደረቅ ቀናት) አግኝቷል፤ ከመደበኛው ({normal_rain_range} ሚሜ) በታች ነው። እርጥበት ይጠብቁ ወይም የልማት ሰራተኛ ይጠይቁ።",
+        "om": "Akeekkachiisa yaalii: {plot_name} ({stage_label}) guyyoota 7 keessatti rooba ~{rain_7d_mm} mm (guyyoota gogaa {dry_days}) argate, isa idilee ({normal_rain_range} mm) gadi. Jiidhina eegi ykn hojjetaa misoomaa gaafadhu."
+      }
+    },
+    {
+      "rule_id": "WATCH-RAIN-01",
+      "alert_type": "heavy_rain",
+      "status": "SAMPLE",
+      "severity": "warning",
+      "condition": "heavy_rain",
+      "rain_7d_min_mm": 85,
+      "daily_rain_min_mm": 35,
+      "cooldown_days": 3,
+      "title": {
+        "en": "Heavy rain alert",
+        "am": "የከባድ ዝናብ ማስጠንቀቂያ",
+        "om": "Akeekkachiisa rooba cimaa"
+      },
+      "message_template": {
+        "en": "Sample watch: {plot_name} ({stage_label}) saw heavy rain (max {max_daily_rain_mm} mm/day, {rain_7d_mm} mm/7d), above normal ({normal_rain_range} mm). Check drainage furrows and erosion.",
+        "am": "የሙከራ ማስጠንቀቂያ፦ {plot_name} ({stage_label}) ላይ ከባድ ዝናብ (በቀን እስከ {max_daily_rain_mm} ሚሜ፣ በ7 ቀን {rain_7d_mm} ሚሜ) ታይቷል። የውሃ መውረጃ ቦዮችን ይፈትሹ።",
+        "om": "Akeekkachiisa yaalii: {plot_name} ({stage_label}) irratti roobni cimaan (guyyaatti {max_daily_rain_mm} mm, guyyoota 7tti {rain_7d_mm} mm) mul'ateera. Bo'oo bishaanii sakatta'i."
+      }
+    },
+    {
+      "rule_id": "WATCH-VEG-01",
+      "alert_type": "vegetation_drop",
+      "status": "SAMPLE",
+      "severity": "action",
+      "condition": "vegetation_drop_vs_peers",
+      "ndvi_drop_threshold": 0.12,
+      "cooldown_days": 5,
+      "title": {
+        "en": "Vegetation lag vs similar plots",
+        "am": "የአረንጓዴነት መቀነስ ከተመሳሳይ ማሳዎች ጋር ሲነጻጸር",
+        "om": "Hir'ina magariisummaa maasii wal fakkaatan wajjin"
+      },
+      "message_template": {
+        "en": "Sample watch: {plot_name} NDVI ({ndvi_range}) is {ndvi_diff} below similar plots (median {peer_ndvi}, {sat_conf} confidence). Visit plot to check weeds, pests, or moisture.",
+        "am": "የሙከራ ማስጠንቀቂያ፦ የ{plot_name} NDVI ({ndvi_range}) ከተመሳሳይ ማሳዎች ({peer_ndvi}) በ{ndvi_diff} ያንሳል ({sat_conf} እምነት)። አረም፣ ተባይ ወይም እርጥበት ለማየት ማሳውን ይጎብኙ።",
+        "om": "Akeekkachiisa yaalii: NDVI {plot_name} ({ndvi_range}) maasii wal fakkaatan ({peer_ndvi}) irraa {ndvi_diff} gadi dha (amanamummaa {sat_conf}). Aramaa, ilbiisota ykn jiidhina ilaaluuf maasii daawwadhu."
+      }
+    }
+  ]
+}

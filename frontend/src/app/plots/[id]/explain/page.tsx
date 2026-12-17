@@ -7,7 +7,7 @@ import { ArrowLeft, Loader2, Mic, Send, Square } from "lucide-react";
 import { AdviceFeedbackCard } from "@/components/AdviceFeedbackCard";
 import { useApp } from "@/components/AppContext";
 import { ListenButton } from "@/components/ListenButton";
-import type { Plot, PlotMessage } from "@/lib/types";
+import type { Plot, PlotEvent, PlotMessage } from "@/lib/types";
 
 export default function ExplainPage() {
   const { id } = useParams<{ id: string }>();
@@ -16,6 +16,8 @@ export default function ExplainPage() {
 
   const [plot, setPlot] = useState<Plot | null>(null);
   const [messages, setMessages] = useState<PlotMessage[]>([]);
+  const [focusedAlert, setFocusedAlert] = useState<PlotEvent | null>(null);
+  const [alertId, setAlertId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -24,6 +26,12 @@ export default function ExplainPage() {
   const chunksRef = useRef<Blob[]>([]);
 
   useEffect(() => {
+    const queryAlertId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("alertId")
+        : null;
+    setAlertId(queryAlertId);
+
     fetch(`/api/plots/${id}`, { cache: "no-store" })
       .then(async (res) => {
         if (res.status === 401) {
@@ -31,9 +39,16 @@ export default function ExplainPage() {
           return;
         }
         if (res.ok) {
-          const data = (await res.json()) as { plot: Plot; messages: PlotMessage[] };
+          const data = (await res.json()) as {
+            plot: Plot;
+            messages: PlotMessage[];
+            events?: PlotEvent[];
+          };
           setPlot(data.plot);
           setMessages(data.messages || []);
+          if (queryAlertId && data.events) {
+            setFocusedAlert(data.events.find((e) => e.id === queryAlertId) || null);
+          }
         }
       })
       .catch(() => {});
@@ -50,7 +65,12 @@ export default function ExplainPage() {
       const res = await fetch(`/api/plots/${id}/explain`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: trimmed, language, withAudio: true }),
+        body: JSON.stringify({
+          question: trimmed,
+          language,
+          withAudio: true,
+          ...(alertId ? { alertId } : {}),
+        }),
       });
       if (res.ok) {
         const data = (await res.json()) as {
@@ -97,6 +117,7 @@ export default function ExplainPage() {
           const form = new FormData();
           form.append("audio", blob, blob.type.includes("mp4") ? "q.mp4" : "q.webm");
           form.append("language", language);
+          if (alertId) form.append("alertId", alertId);
           const res = await fetch(`/api/plots/${id}/explain`, {
             method: "POST",
             body: form,
@@ -137,6 +158,25 @@ export default function ExplainPage() {
       </div>
 
       <p className="text-xs text-stone-600">{dict.explain.subtitle}</p>
+
+      {focusedAlert && (
+        <div
+          data-testid="focused-alert-banner"
+          className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs space-y-1.5"
+        >
+          <p className="font-extrabold text-amber-950">{focusedAlert.title}</p>
+          <p className="text-stone-700">{focusedAlert.message}</p>
+          <button
+            type="button"
+            onClick={() => void askText(dict.watch.whyAlert)}
+            disabled={sending}
+            data-testid="ask-why-alert-btn"
+            className="min-h-[36px] rounded-lg bg-amber-800 px-3 text-xs font-bold text-white"
+          >
+            {dict.watch.whyAlert}
+          </button>
+        </div>
+      )}
 
       {/* Quick-question chips (always work in text without a mic) */}
       <div className="flex flex-wrap gap-2">

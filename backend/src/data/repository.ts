@@ -1,4 +1,5 @@
 import type {
+  ActivityType,
   AdviceFeedback,
   Farmer,
   FeedbackScreen,
@@ -8,12 +9,15 @@ import type {
   Plot,
   PlotEvent,
   PlotGeometry,
+  PlotIndicator,
   PlotMedia,
   PlotMessage,
   Role,
   Season,
+  SeasonActivity,
   SeasonPlan,
   SoilSnapshot,
+  WatchAlertType,
 } from "../types";
 
 export interface DataRepository {
@@ -56,6 +60,7 @@ export interface DataRepository {
       needs_visit?: boolean;
       needs_visit_note?: string | null;
       needs_visit_at?: string | null;
+      muted_alert_types?: WatchAlertType[];
     }
   ): Promise<Plot | null>;
 
@@ -157,6 +162,30 @@ export interface DataRepository {
       message_id?: string | null;
     }
   ): Promise<AdviceFeedback>;
+
+  listActivities(ownerId: string, plotId: string): Promise<SeasonActivity[]>;
+  addActivity(
+    ownerId: string,
+    input: {
+      plot_id: string;
+      season: Season;
+      year: number;
+      crop: string;
+      planting_date: string | null;
+      activity_type: ActivityType;
+      input_type: string;
+      amount: string;
+      activity_date: string;
+      notes: string;
+      voice_path?: string | null;
+    }
+  ): Promise<SeasonActivity>;
+
+  listIndicators(ownerId: string, plotId: string): Promise<PlotIndicator[]>;
+  upsertIndicator(
+    ownerId: string,
+    input: Omit<PlotIndicator, "id" | "owner_id" | "created_at">
+  ): Promise<PlotIndicator>;
 
   updateProfileLanguage(userId: string, language: Language): Promise<void>;
   updateUserRole?(userId: string, role: Role): Promise<void>;

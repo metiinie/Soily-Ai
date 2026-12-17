@@ -35,6 +35,79 @@ export interface GeoPolygon {
 
 export type PlotGeometry = GeoPoint | GeoPolygon;
 
+export type WatchAlertType = "dry_spell" | "heavy_rain" | "vegetation_drop";
+export type ActivityType =
+  | "planting"
+  | "fertilizer"
+  | "weeding"
+  | "compost"
+  | "irrigation"
+  | "other";
+
+export interface SeasonActivity {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  season: Season;
+  year: number;
+  crop: string;
+  planting_date: string | null;
+  activity_type: ActivityType;
+  input_type: string;
+  amount: string;
+  activity_date: string;
+  notes: string;
+  voice_path?: string | null;
+  created_at: string;
+}
+
+export interface PlotIndicator {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  observed_date: string;
+  crop: string;
+  crop_stage_id: string;
+  days_after_planting: number | null;
+  rain_7d_mm: number | null;
+  rain_status: "low" | "normal" | "high" | "no_data";
+  weather_confidence: Confidence;
+  ndvi_range: [number, number] | null;
+  peer_median_ndvi: number | null;
+  vegetation_status: "below_normal" | "normal" | "above_normal" | "no_data";
+  satellite_confidence: Confidence;
+  raw_data: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ThisWeekSummary {
+  crop: CropId;
+  crop_stage_id: string;
+  stage_label: string;
+  days_after_planting: number | null;
+  planting_date: string | null;
+  next_action: string;
+  normal_rain_7d_mm_range: [number, number];
+  normal_ndvi_range: [number, number];
+  validated: boolean;
+  calendar_version: string;
+  source_system: string;
+  has_planting_date: boolean;
+}
+
+export interface PlotEvent {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  event_type: string;
+  title: string;
+  message: string;
+  source: string;
+  payload: Record<string, unknown>;
+  read_at: string | null;
+  created_at: string;
+}
+
 export interface Plot {
   id: string;
   owner_id: string;
@@ -50,6 +123,7 @@ export interface Plot {
   needs_visit?: boolean;
   needs_visit_note?: string | null;
   needs_visit_at?: string | null;
+  muted_alert_types?: WatchAlertType[];
   created_at: string;
 }
 

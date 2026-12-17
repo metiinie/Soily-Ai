@@ -25,6 +25,37 @@ export class MockLlmProvider implements LlmProvider {
     const oc = snapshot?.properties.organic_carbon;
     const texture = snapshot?.properties.texture;
 
+    if (ctx.alert) {
+      const p = ctx.alert.payload || {};
+      const dateStr = String(p.observed_date || ctx.alert.created_at.slice(0, 10));
+      const stage = String(p.stage_label || p.crop_stage_id || "current stage");
+      const ruleId = String(p.rule_id || ctx.alert.event_type);
+      if (ctx.alert.event_type === "vegetation_drop") {
+        const ndvi = Array.isArray(p.ndvi_range) ? p.ndvi_range.join("-") : "no data";
+        const peer = p.peer_median_ndvi ?? "unknown";
+        const conf = String(p.satellite_confidence || "low");
+        if (language === "am") {
+          return `ይህ ማስጠንቀቂያ (${ruleId}፣ ${dateStr}) የ${plot.name} NDVI (${ndvi}) ከተመሳሳይ ማሳዎች (${peer}) በታች ስለሆነ ነው (${conf} እምነት)። በ${stage} ደረጃ ማሳውን ይፈትሹ።`;
+        }
+        if (language === "om") {
+          return `Akeekkachiisni kun (${ruleId}, ${dateStr}) NDVI ${plot.name} (${ndvi}) maasii wal fakkaatan (${peer}) gadi waan ta'eef (amanamummaa ${conf}). Sadarkaa ${stage} irratti maasii ilaali.`;
+        }
+        return `This alert (${ruleId} on ${dateStr}) triggered for ${plot.name} at ${stage} because satellite NDVI (${ndvi}, ${conf} confidence) dropped below similar plots (median ${peer}).`;
+      }
+      const rain = p.rain_7d_mm ?? "unknown";
+      const norm = Array.isArray(p.normal_rain_7d_mm_range)
+        ? p.normal_rain_7d_mm_range.join("-")
+        : "unknown";
+      const wConf = String(p.weather_confidence || "low");
+      if (language === "am") {
+        return `ይህ ማስጠንቀቂያ (${ruleId}፣ ${dateStr}) ${plot.name} በ${stage} ደረጃ ${rain} ሚሜ ዝናብ ስላገኘ ነው፤ መደበኛው ${norm} ሚሜ ነው (${wConf} እምነት)።`;
+      }
+      if (language === "om") {
+        return `Akeekkachiisni kun (${ruleId}, ${dateStr}) ${plot.name} sadarkaa ${stage} irratti rooba ${rain} mm waan argateef (idileen ${norm} mm, amanamummaa ${wConf}).`;
+      }
+      return `This alert (${ruleId} on ${dateStr}) triggered for ${plot.name} at ${stage} because 7-day rainfall was ${rain} mm compared to normal ${norm} mm (${wConf} confidence).`;
+    }
+
     if (isOutOfScopeQuestion(question)) {
       if (language === "am") {
         return "በተሰጠው የማሳ መረጃ ውስጥ ለዚህ ጥያቄ ትክክለኛ መልስ የለኝም። ትክክለኛ መጠንና ምክር ለማግኘት የልማት ሰራተኛዎን ይጠይቁ።";
