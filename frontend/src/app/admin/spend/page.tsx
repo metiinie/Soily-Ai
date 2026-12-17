@@ -45,19 +45,27 @@ export default function AdminSpendPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Link
-          href="/"
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-stone-300 bg-white"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </Link>
-        <div>
-          <h1 className="text-lg font-extrabold text-stone-900">
-            {dict.channels.adminSpendTitle}
-          </h1>
-          <p className="text-xs text-stone-600">{data?.day || ""}</p>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-stone-300 bg-white"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Link>
+          <div>
+            <h1 className="text-lg font-extrabold text-stone-900">
+              {dict.channels.adminSpendTitle}
+            </h1>
+            <p className="text-xs text-stone-600">{data?.day || ""}</p>
+          </div>
         </div>
+        <Link
+          href="/ops"
+          className="flex min-h-[40px] items-center rounded-xl border border-emerald-700 bg-white px-3 text-xs font-bold text-emerald-900"
+        >
+          {dict.ops.title}
+        </Link>
       </div>
 
       {loading ? (

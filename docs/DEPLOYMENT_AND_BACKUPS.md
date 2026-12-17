@@ -8,9 +8,15 @@ Run **staging** and **production** with completely separate Supabase projects, A
 - **Frontend:** set `BACKEND_URL` in `frontend/.env.local` to the corresponding backend URL (`http://127.0.0.1:4000` or internal service URL). Keep all provider keys (`ISDA_*`, `ADDIS_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ERROR_WEBHOOK_URL`) strictly on the backend server.
 
 ### Database Migrations (Run in Order)
-1. [`backend/supabase/migrations/001_initial_schema.sql`](../backend/supabase/migrations/001_initial_schema.sql)
-2. [`backend/supabase/migrations/002_plot_events.sql`](../backend/supabase/migrations/002_plot_events.sql) *(if upgrading an existing Phase 0 database)*
-3. [`backend/supabase/migrations/003_pilot_readiness.sql`](../backend/supabase/migrations/003_pilot_readiness.sql) *(adds `needs_visit` columns and `advice_feedback` table with RLS)*
+1. [`backend/supabase/migrations/001_initial_schema.sql`](../backend/supabase/migrations/001_initial_schema.sql) (complete schema with all 19 tables and RLS policies)
+2. Incremental migrations (if upgrading an older deployment):
+   - [`002_plot_events.sql`](../backend/supabase/migrations/002_plot_events.sql)
+   - [`003_pilot_readiness.sql`](../backend/supabase/migrations/003_pilot_readiness.sql)
+   - [`004_watch.sql`](../backend/supabase/migrations/004_watch.sql)
+   - [`005_channels.sql`](../backend/supabase/migrations/005_channels.sql)
+   - [`006_organizations.sql`](../backend/supabase/migrations/006_organizations.sql)
+   - [`007_learning.sql`](../backend/supabase/migrations/007_learning.sql)
+   - [`008_partner_sharing.sql`](../backend/supabase/migrations/008_partner_sharing.sql)
 
 ---
 
@@ -34,12 +40,13 @@ Run **staging** and **production** with completely separate Supabase projects, A
   ```
 - **Private Storage (`plot-media` bucket):** Sync objects weekly to an encrypted backup bucket using `supabase storage` or S3-compatible sync.
 
-### Local Zero-Key Mode Backup
+### Local Zero-Key Mode Backup & Restore
 Run from `backend/`:
 ```bash
 npm run backup
+npm run restore -- --to ./.soily-data-restored
 ```
-This copies `.soily-data/` and the active `agronomy_rules.json` into `backend/backups/soily-backup-<timestamp>/`.
+This copies `.soily-data/` and the active `agronomy_rules.json` into `backend/backups/soily-backup-<timestamp>/` and verifies restore schema integrity cleanly.
 
 ### Monthly Restore Drill (Staging)
 1. Restore the latest `.dump` into a clean staging Postgres instance (`pg_restore --clean --if-exists -d "$STAGING_DB_URL" soily-YYYY-MM-DD.dump`).

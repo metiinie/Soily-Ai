@@ -4,7 +4,7 @@ import { sanitizePhotoCues, type VisionProvider } from "./types";
 export class MockVisionProvider implements VisionProvider {
   readonly name = "mock-vision";
 
-  async analyzeSoilPhoto(imageBuffer: Buffer): Promise<PhotoCues> {
+  async analyzeSoilPhoto(imageBuffer: Buffer, _mimeType?: string): Promise<PhotoCues> {
     // Deterministic cues based on image size so repeated tests stay stable
     const mod = imageBuffer.length % 3;
     if (mod === 0) {

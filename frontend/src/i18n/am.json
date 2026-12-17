@@ -347,5 +347,15 @@
     "verifiedSignature": "የተረጋገጠ HMAC-SHA256 ፊርማ",
     "demoLender": "የሙከራ አበዳሪ (ለንባብ ብቻ)",
     "rolePartner": "አጋር (ለንባብ ብቻ)"
+  },
+  "ops": {
+    "title": "የስርዓት አስተማማኝነት እና ክትትል",
+    "costBudgetTitle": "የቀን እና የወር ወጪ በጀት",
+    "providersTitle": "የአገልግሎት ሰጪዎች ፍጥነት እና ስህተት",
+    "noCallsYet": "እስካሁን የተመዘገበ የአገልግሎት ጥሪ የለም።",
+    "rateLimiterTitle": "የደህንነት ጥያቄ ገደብ",
+    "languagesTitle": "የተዋቀሩ ቋንቋዎች (config/languages.json)",
+    "alertsTitle": "የቡድን ማስጠንቀቂያዎች",
+    "noAlerts": "ንቁ ማስጠንቀቂያ የለም።"
   }
 }

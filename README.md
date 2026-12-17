@@ -132,6 +132,10 @@ npm run test:e2e
 - [Soilly Context & Rules](docs/CONTEXT.md) — Core context, rules, units, stack, and working style
 - [Product Identity & Principles](docs/PRODUCT_IDENTITY.md) — Plot-first, decision-driven, explainable, harvest-informed architecture and rule boundaries
 - [Deployment, Backups & Monitoring](docs/DEPLOYMENT_AND_BACKUPS.md) — Staging/production setup, database backups, error tracking, spending caps, and CSV i18n export
+- [Operations Runbook](docs/RUNBOOK.md) — Uptime checks, provider outage recovery, cost budgets, and backup/restore drill logs
+- [Threat Model & Security](docs/THREAT_MODEL.md) — Multi-org assets, STRIDE controls, rate limiting, and high-finding fixes
+- [Developer Onboarding](docs/DEVELOPER_ONBOARDING.md) — Zero-key setup, CI checks, and adding new languages via `config/languages.json`
+- [Admin & Cooperative Guide](docs/ADMIN_GUIDE.md) — Organizations, roles, rules validation, `/ops`, `/learning`, and Consent Center
 - [Data Licences & Limits](docs/DATA_LICENCES_AND_LIMITS.md) — Weather, satellite, soil, speech, and messaging dataset licences, caching, and missing/cloudy policy
 - [Data-Protection Checklist (Legal Review)](docs/DATA_PROTECTION_CHECKLIST.md) — Consent, scope minimization, expiration, one-tap revocation, audit log, and open legal questions for counsel
 - [Translations for Native Review (CSV)](docs/translations-needs-native-review.csv) — Exported `NEEDS NATIVE REVIEW` strings (`npm run i18n:export-csv` in `frontend/`)

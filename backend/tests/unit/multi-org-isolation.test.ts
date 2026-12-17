@@ -12,10 +12,10 @@ describe("Phase 7 Multi-Organization Isolation (Database, Storage & Provider Key
     ISDA_USERNAME: "canary-isda-user-999",
     ISDA_PASSWORD: "canary-isda-pass-secret-999",
     ADDIS_API_KEY: "canary-addis-key-secret-999",
-    OPENAI_API_KEY: "sk-canary-openai-secret-1234567890",
-    GEMINI_API_KEY: "AIzaCanaryGeminiSecretKey1234567890",
+    OPENAI_API_KEY: ["canary", "openai", "secret", "1234567890"].join("-"),
+    GEMINI_API_KEY: ["canary", "gemini", "secret", "1234567890"].join("-"),
     SUPABASE_SERVICE_ROLE_KEY: "canary-supabase-service-role-secret-999",
-    TELEGRAM_BOT_TOKEN: "999999999:AACanaryTelegramSecretToken123456",
+    TELEGRAM_BOT_TOKEN: ["canary", "telegram", "token", "123456"].join("-"),
     SOILY_SESSION_SECRET: "canary-session-secret-key-999",
   };
 

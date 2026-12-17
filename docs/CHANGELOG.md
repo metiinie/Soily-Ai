@@ -2,6 +2,15 @@
 
 All notable changes to Soilly are documented in this file.
 
+## [Phase 7 - Multi-Organization Reliability, Security & Scale] - 2026-12-17
+### Added
+- **Multi-Organization Isolation Tests (`backend/tests/unit/multi-org-isolation.test.ts`):** Verifies strict isolation between organizations across database records, org dashboards/reports, private media storage, and zero leakage of server-side provider keys.
+- **Monitoring, Retries & Cost Budgets (`backend/src/monitoring/telemetry.ts`, `backend/src/jobs/retry-runner.ts`, `backend/src/limits/usage-caps.ts`, `/ops`):** Added structured JSON logging with secret redaction, bounded exponential job/provider retries, graceful provider degradation, avg/p95 latency & failure telemetry, team alert emission, daily/monthly ETB cost budgets, and the `/ops` Operations & Reliability dashboard (`GET /api/ops/status`).
+- **Security & CI (`backend/src/security/rate-limiter.ts`, `.github/workflows/ci.yml`, `scripts/secret-scan.mjs`, `scripts/smoke-test.mjs`):** Added sliding-window rate limiting (`429 Retry-After`), HTTP security headers, fatal production guard against default signing secrets, GitHub Actions CI running tests, `npm audit`, secret scan, load test, backup/restore drill, and live server smoke test.
+- **Backup/Restore & Load Testing (`backend/scripts/restore-db.mjs`, `backend/scripts/load-test.mjs`):** Added verifiable restore script (`npm run restore`) and concurrent load test (`npm run load-test`) covering main farmer/agent flows.
+- **Config-Only Language Registry (`config/languages.json`, `backend/src/i18n/languages.ts`, `frontend/src/i18n/index.ts`, `export-native-review-csv.mjs`):** Adding a new language (e.g. Tigrinya or Somali) now requires only adding its entry to `config/languages.json` and a translation JSON file.
+- **Documentation & Tests:** Added [`docs/THREAT_MODEL.md`](THREAT_MODEL.md), [`docs/RUNBOOK.md`](RUNBOOK.md), [`docs/DEVELOPER_ONBOARDING.md`](DEVELOPER_ONBOARDING.md), [`docs/ADMIN_GUIDE.md`](ADMIN_GUIDE.md), and `backend/tests/unit/reliability-ops.test.ts`.
+
 ## [Phase 6 - Partner Integrations & Consent-Based Sharing] - 2026-12-17
 ### Added
 - **Mock-First Partner Integration Adapters (`backend/src/integrations/`):** Added `AgronomyGuidanceAdapter` and `PartnerChannelIntegrationAdapter` with deterministic mocks (`MockAgronomyGuidanceAdapter`, `MockPartnerChannelAdapter`) and documentation-gated live adapters that refuse to assume undocumented partner APIs.

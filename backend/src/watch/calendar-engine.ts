@@ -129,10 +129,13 @@ export function getThisWeekSummary(params: {
   return {
     crop: cropSpec.crop,
     crop_stage_id: stage.stage_id,
-    stage_label: stage.label[language] || stage.label.en,
+    stage_label: (stage.label as Record<string, string>)[language] || stage.label.en,
     days_after_planting: dap,
     planting_date: plantingDate,
-    next_action: dap !== null ? stage.next_action[language] || stage.next_action.en : noPlantingPrompt[language],
+    next_action:
+      dap !== null
+        ? (stage.next_action as Record<string, string>)[language] || stage.next_action.en
+        : noPlantingPrompt[language] || noPlantingPrompt.en,
     normal_rain_7d_mm_range: stage.normal_rain_7d_mm_range,
     normal_ndvi_range: stage.normal_ndvi_range,
     validated: Boolean(calendar.validated),

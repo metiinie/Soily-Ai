@@ -347,5 +347,15 @@
     "verifiedSignature": "Verified HMAC-SHA256 signature",
     "demoLender": "Demo Lender (Read-Only)",
     "rolePartner": "Partner (Read-Only)"
+  },
+  "ops": {
+    "title": "Operations & Reliability",
+    "costBudgetTitle": "Daily & Monthly Cost Budgets",
+    "providersTitle": "Provider Speed & Failure Rates",
+    "noCallsYet": "No provider telemetry recorded in this window yet.",
+    "rateLimiterTitle": "Security Rate Limiter",
+    "languagesTitle": "Configured Languages (config/languages.json)",
+    "alertsTitle": "Team Alerts",
+    "noAlerts": "No active alerts."
   }
 }

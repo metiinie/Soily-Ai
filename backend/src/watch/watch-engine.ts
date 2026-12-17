@@ -284,9 +284,9 @@ export async function runDailyWatchForPlot(params: {
       continue;
     }
 
-    const title = rule.title[language] || rule.title.en;
+    const title = (rule.title as Record<string, string>)[language] || rule.title.en;
     const message = interpolate(
-      rule.message_template[language] || rule.message_template.en,
+      (rule.message_template as Record<string, string>)[language] || rule.message_template.en,
       {
         plot_name: plot.name,
         stage_label: thisWeek.stage_label,

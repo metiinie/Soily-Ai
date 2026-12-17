@@ -334,7 +334,7 @@ export function generateSeasonPlan(params: {
     }
 
     const vars: Record<string, string | number> = {
-      crop: spec.display_names[language] || spec.display_names.en,
+      crop: (spec.display_names as Record<string, string>)[language] || spec.display_names.en,
       area_ha: plot.area_ha,
       ph: phVal !== null ? phVal : "unavailable",
       ph_conf: phProp?.confidence || "low",
@@ -402,7 +402,8 @@ export function generateSeasonPlan(params: {
 
     return {
       crop: spec.crop,
-      display_name: spec.display_names[language] || spec.display_names.en,
+      display_name:
+        (spec.display_names as Record<string, string>)[language] || spec.display_names.en,
       score,
       status: spec.status,
       recommendations: recs,

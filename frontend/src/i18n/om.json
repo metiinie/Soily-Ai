@@ -347,5 +347,15 @@
     "verifiedSignature": "Mallattoo mirkanaa'e HMAC-SHA256",
     "demoLender": "Liqeessaa Yaalii (Dubbisuu Qofa)",
     "rolePartner": "Michuu (Dubbisuu Qofa)"
+  },
+  "ops": {
+    "title": "Hojii fi Amanamummaa Sirnaa",
+    "costBudgetTitle": "Baajata Baasii Guyyaa fi Ji'aa",
+    "providersTitle": "Saffisa fi Dogoggora Tajaajiltootaa",
+    "noCallsYet": "Hamma yoonaatti waamichi hin galmoofne.",
+    "rateLimiterTitle": "Daangessituu Gaaffii Nageenyaa",
+    "languagesTitle": "Afaanota Qophaa'an (config/languages.json)",
+    "alertsTitle": "Akeekkachiisa Garee",
+    "noAlerts": "Akeekkachiisni hojiirra jiru hin jiru."
   }
 }
