@@ -2,17 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CloudOff, LogOut, RefreshCw, ShieldCheck, Sprout, Wifi } from "lucide-react";
-import { isMachineTranslated } from "@/i18n";
+import { Activity, Building2, CloudOff, FileCheck2, LogOut, RefreshCw, ShieldCheck, Sprout, Wifi } from "lucide-react";
+import { isMachineTranslated, SUPPORTED_LANGUAGES } from "@/i18n";
 import { useApp } from "./AppContext";
 import { DemoGuidanceBanner } from "./DemoGuidanceBanner";
 import type { Language } from "@/lib/types";
-
-const LANG_OPTIONS: Array<{ code: Language; label: string }> = [
-  { code: "en", label: "EN" },
-  { code: "am", label: "አማ" },
-  { code: "om", label: "OM" },
-];
 
 export function AppHeader() {
   const {
@@ -52,12 +46,13 @@ export function AppHeader() {
 
         <div className="flex items-center gap-1.5">
           <div className="flex rounded-lg bg-emerald-950/60 p-0.5" role="group" aria-label="Language">
-            {LANG_OPTIONS.map((opt) => (
+            {SUPPORTED_LANGUAGES.map((opt) => (
               <button
                 key={opt.code}
                 type="button"
-                onClick={() => setLanguage(opt.code)}
+                onClick={() => setLanguage(opt.code as Language)}
                 data-testid={`lang-${opt.code}`}
+                title={opt.nativeName}
                 className={`min-h-[36px] min-w-[36px] rounded-md px-2 text-xs font-bold transition ${
                   language === opt.code
                     ? "bg-lime-300 text-emerald-950"
@@ -68,6 +63,50 @@ export function AppHeader() {
               </button>
             ))}
           </div>
+
+          {user && user.role !== "partner" && (
+            <Link
+              href="/orgs"
+              title={dict.orgs.title}
+              aria-label={dict.orgs.title}
+              data-testid="header-orgs-link"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg bg-emerald-800 hover:bg-emerald-700"
+            >
+              <Building2 className="h-4 w-4" />
+            </Link>
+          )}
+
+          {user && user.role !== "partner" && (
+            <Link
+              href="/learning"
+              title={dict.learning.title}
+              aria-label={dict.learning.title}
+              data-testid="header-learning-link"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg bg-emerald-800 hover:bg-emerald-700"
+            >
+              <Activity className="h-4 w-4" />
+            </Link>
+          )}
+
+          {user && (
+            <Link
+              href={user.role === "partner" ? "/partner" : "/consent"}
+              title={
+                user.role === "partner"
+                  ? dict.sharing.partnerPortalTitle
+                  : dict.sharing.consentCenterTitle
+              }
+              aria-label={
+                user.role === "partner"
+                  ? dict.sharing.partnerPortalTitle
+                  : dict.sharing.consentCenterTitle
+              }
+              data-testid="header-consent-link"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg bg-emerald-800 hover:bg-emerald-700"
+            >
+              <FileCheck2 className="h-4 w-4" />
+            </Link>
+          )}
 
           <Link
             href="/privacy"

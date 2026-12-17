@@ -46,7 +46,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). On `/login`, click **Demo Farmer (Bekele)** or **Demo Development Agent** to explore pre-seeded Ethiopian plots, or create your own account.
+Open [http://localhost:3000](http://localhost:3000). On `/login`, click **Demo Farmer (Bekele)** or **Demo Development Agent** to explore pre-seeded Ethiopian plots, sign in as `admin@soily.demo` (`demo-password`) for the seeded **Ada'a Farmers Cooperative** dashboard at `/orgs`, or create your own account.
 
 In zero-key mode:
 - Data is stored locally in `backend/.soily-data/db.json` and private media in `backend/.soily-data/private-media/`, strictly scoped by `owner_id` (simulating Postgres RLS).
@@ -88,6 +88,14 @@ All external API keys live **server-side only** inside `backend/.env`:
    - `TELEGRAM_PROVIDER=live` uses `TELEGRAM_BOT_TOKEN` (voice notes in, voice replies out).
    - **SMS & IVR** stay on mocks until a signed gateway agreement exists (`SMS_GATEWAY_AGREEMENT=true` / `IVR_GATEWAY_AGREEMENT=true`). Alerts and IVR scripts are capped at 2 sentences, and spoken/typed harvest numbers are always read back for confirmation before saving.
    - View daily usage, limits, and estimated spend at `/admin/spend` (`GET /api/admin/spend`).
+8. **Honest Learning & Soil Calibration (Phase 5)**:
+   - Minimum shipping gate: `2+` completed seasons, `30+` plots per crop, `10+` held-out plots, and lower MAE/RMSE than the crop average baseline (`baseline-crop-avg-v1`). Until real harvest records meet that gate, live plans stay on baseline and always show ranges.
+   - View hold-out evaluation metrics and switch back to baseline at `/learning` (`GET /api/learning/evaluation`, `POST /api/learning/model-switch`).
+   - Lab / test-strip soil calibration (`POST /api/plots/:id/calibration`) compares measured values with provider estimates, and every prediction is logged in `prediction_logs` and linked automatically on harvest.
+9. **Partner Integrations & Consent Center (Phase 6)**:
+   - Mock-first adapters (`backend/src/integrations/`) for agronomy guidance and partner channels require explicit partner documentation before enabling live mode (no API endpoints are ever assumed).
+   - Nothing is shared by default. Farmers choose what scopes, with whom, and for how long at `/consent` (with local-language consent, one-tap revoke, HMAC-signed verification PDFs/expiring `/share/[token]` links, and a full `consent_audit_logs` trail).
+   - Read-only `partner` accounts (`lender@soily.demo` demo lender on `/login`) sign in at `/partner` and see only active, unrevoked, granted fields.
 
 ---
 
@@ -125,6 +133,7 @@ npm run test:e2e
 - [Product Identity & Principles](docs/PRODUCT_IDENTITY.md) — Plot-first, decision-driven, explainable, harvest-informed architecture and rule boundaries
 - [Deployment, Backups & Monitoring](docs/DEPLOYMENT_AND_BACKUPS.md) — Staging/production setup, database backups, error tracking, spending caps, and CSV i18n export
 - [Data Licences & Limits](docs/DATA_LICENCES_AND_LIMITS.md) — Weather, satellite, soil, speech, and messaging dataset licences, caching, and missing/cloudy policy
+- [Data-Protection Checklist (Legal Review)](docs/DATA_PROTECTION_CHECKLIST.md) — Consent, scope minimization, expiration, one-tap revocation, audit log, and open legal questions for counsel
 - [Translations for Native Review (CSV)](docs/translations-needs-native-review.csv) — Exported `NEEDS NATIVE REVIEW` strings (`npm run i18n:export-csv` in `frontend/`)
 - [Pilot Plan](docs/pilot-plan.md) — Meher pilot scope (Amhara & Oromia, tef & wheat, 10–20 plots, 2–3 DAs), roles, timeline, and 5 success metrics
 - [Farmer Consent Text](docs/farmer-consent.md) — Plain-language consent script, withdrawal terms, and Amharic/Afaan Oromo translation table (`NEEDS NATIVE REVIEW`)

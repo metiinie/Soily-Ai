@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft, BarChart3, CheckCircle2, CloudOff, History, Wheat } from "lucide-react";
 import { useApp } from "@/components/AppContext";
+import { SeasonComparisonCard } from "@/components/SeasonComparisonCard";
 import { VoiceOrTextInput } from "@/components/VoiceOrTextInput";
 import {
   enqueueHarvestDraft,
@@ -12,7 +13,14 @@ import {
   listOfflineDrafts,
   type OfflineDraft,
 } from "@/lib/offline-sync";
-import type { HarvestRecord, Plot, PlotHarvestSummary, Season, SeasonPlan } from "@/lib/types";
+import type {
+  HarvestRecord,
+  Plot,
+  PlotHarvestSummary,
+  Season,
+  SeasonPlan,
+  SeasonProductionRow,
+} from "@/lib/types";
 
 export default function HarvestPage() {
   const { id } = useParams<{ id: string }>();
@@ -23,6 +31,7 @@ export default function HarvestPage() {
   const [plan, setPlan] = useState<SeasonPlan | null>(null);
   const [harvests, setHarvests] = useState<HarvestRecord[]>([]);
   const [harvestSummary, setHarvestSummary] = useState<PlotHarvestSummary | null>(null);
+  const [seasonComparison, setSeasonComparison] = useState<SeasonProductionRow[]>([]);
 
   const [yieldQ, setYieldQ] = useState("");
   const [totalCost, setTotalCost] = useState("");
@@ -63,11 +72,13 @@ export default function HarvestPage() {
             plan: SeasonPlan | null;
             harvests: HarvestRecord[];
             harvest_summary?: PlotHarvestSummary;
+            season_comparison?: SeasonProductionRow[];
           };
           setPlot(data.plot);
           setPlan(data.plan);
           setHarvests(data.harvests || []);
           setHarvestSummary(data.harvest_summary ?? null);
+          setSeasonComparison(data.season_comparison || []);
           if (data.plan) {
             setCrop(data.plan.crop);
             setSeason(data.plan.season);
@@ -308,8 +319,19 @@ export default function HarvestPage() {
             </div>
           </div>
           <p className="text-[11px] text-amber-950/80">{dict.harvest.analyticsOnlyNote}</p>
+          {plot?.farmer_id && (
+            <Link
+              href={`/farmers/${plot.farmer_id}`}
+              data-testid="goto-farmer-report"
+              className="inline-block text-xs font-bold text-emerald-900 underline"
+            >
+              {dict.orgs.farmerReportLink}
+            </Link>
+          )}
         </section>
       )}
+
+      {seasonComparison.length > 0 && <SeasonComparisonCard rows={seasonComparison} />}
 
       {/* Plot History Timeline */}
       <section

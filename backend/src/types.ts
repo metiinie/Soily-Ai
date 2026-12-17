@@ -1,10 +1,100 @@
 import { z } from "zod";
 
-export type Role = "farmer" | "agent";
-export type Language = "en" | "am" | "om";
+export type Role = "farmer" | "agent" | "partner";
+export type Language = "en" | "am" | "om" | (string & {});
 export type Confidence = "low" | "medium" | "high";
 export type Season = "Meher" | "Belg";
 export type CropId = "wheat" | "maize" | "tef" | "sorghum";
+
+export type PartnerKind = "lender" | "insurer" | "agronomy_partner" | "other";
+export type ConsentScope =
+  | "plots_boundaries"
+  | "seasons_crops"
+  | "yields"
+  | "inputs"
+  | "harvest_financials";
+export type ConsentAuditAction = "grant" | "revoke" | "view" | "pdf_download" | "link_access";
+
+export interface ConsentGrant {
+  id: string;
+  owner_id: string;
+  farmer_id: string;
+  farmer_name?: string;
+  partner_user_id: string | null;
+  partner_email: string;
+  partner_name: string;
+  partner_kind: PartnerKind;
+  scopes: ConsentScope[];
+  consent_language: Language;
+  consent_text: string;
+  granted_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface ConsentAuditLog {
+  id: string;
+  owner_id: string;
+  grant_id: string;
+  farmer_id: string;
+  actor_id: string | null;
+  actor_email: string;
+  action: ConsentAuditAction;
+  scopes_accessed: ConsentScope[];
+  channel: string;
+  note: string;
+  created_at: string;
+}
+
+export interface VerifiedProductionPlotRecord {
+  plot_id: string;
+  name: string;
+  area_ha: number;
+  geometry?: PlotGeometry;
+  seasons?: Array<{
+    season: Season;
+    year: number;
+    crop: string;
+    yield_quintal?: number;
+    yield_q_per_ha?: number;
+    total_cost_etb?: number;
+    price_etb_per_quintal?: number;
+    revenue_etb?: number;
+  }>;
+  inputs?: Array<{
+    season?: Season;
+    year?: number;
+    source: "registration" | "activity";
+    summary: string;
+    date?: string;
+  }>;
+}
+
+export interface VerifiedProductionRecord {
+  record_id: string;
+  grant_id: string | null;
+  farmer_id: string;
+  farmer_name: string;
+  village_or_woreda: string;
+  scopes_included: ConsentScope[];
+  plots: VerifiedProductionPlotRecord[];
+  generated_at: string;
+  expires_at: string | null;
+  signed_at: string;
+  record_hash: string;
+  signature_hmac_sha256: string;
+}
+
+export interface PartnerIntegrationDescriptor {
+  adapter_kind: "agronomy_guidance" | "partner_channel";
+  name: string;
+  mode: "mock" | "documented_live";
+  configured: boolean;
+  requires_partner_docs: boolean;
+  doc_reference: string;
+  note: string;
+}
 
 export interface UserProfile {
   id: string;
@@ -14,12 +104,36 @@ export interface UserProfile {
   full_name?: string;
 }
 
+export type OrgType = "cooperative" | "union" | "ngo";
+export type OrgMemberRole = "admin" | "agent" | "member";
+
+export interface Organization {
+  id: string;
+  name: string;
+  org_type: OrgType;
+  region_or_woreda: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface OrganizationMember {
+  id: string;
+  org_id: string;
+  user_id: string;
+  user_email?: string;
+  user_name?: string;
+  role: OrgMemberRole;
+  created_at: string;
+}
+
 export interface Farmer {
   id: string;
   owner_id: string;
   name: string;
   village_or_woreda: string;
   consent_at: string;
+  org_id?: string | null;
+  org_consent_at?: string | null;
   created_at: string;
 }
 
@@ -53,6 +167,7 @@ export interface Plot {
   needs_visit_note?: string | null;
   needs_visit_at?: string | null;
   muted_alert_types?: WatchAlertType[];
+  org_id?: string | null;
   created_at: string;
 }
 
@@ -112,12 +227,50 @@ export interface FertilizerPackageItem {
   timing: string;
 }
 
+export interface PreviousRuleOutcome {
+  season: Season;
+  year: number;
+  crop: string;
+  yield_quintal: number;
+  yield_q_per_ha: number;
+  net_return_etb: number;
+  summary: string;
+}
+
 export interface PlanRecommendation {
   text: string;
   reason: string;
   rule_id: string;
   status: string;
   fertilizer_package?: FertilizerPackageItem[];
+  previous_outcome?: PreviousRuleOutcome | null;
+}
+
+export interface YieldEstimate {
+  yield_range_q: [number, number];
+  yield_range_q_per_ha: [number, number];
+  model_version: string;
+  is_baseline: boolean;
+  estimated_at: string;
+  confidence: Confidence;
+  reasons: string[];
+  gate_reason?: string;
+}
+
+export interface ProfitEstimate {
+  profit_range_etb: [number, number] | null;
+  revenue_range_etb: [number, number] | null;
+  cost_range_etb: [number, number] | null;
+  history_seasons_count: number;
+  model_version: string;
+  estimated_at: string;
+  confidence: Confidence;
+  note: string;
+}
+
+export interface PlanHistorySummary {
+  last_season_outcome: PreviousRuleOutcome | null;
+  tried_rules_count: number;
 }
 
 export interface RankedCropOption {
@@ -140,6 +293,54 @@ export interface SeasonPlan {
   rules_version: string;
   source_system?: string;
   validated: boolean;
+  yield_estimate?: YieldEstimate | null;
+  profit_estimate?: ProfitEstimate | null;
+  history_summary?: PlanHistorySummary | null;
+  created_at: string;
+}
+
+export interface PredictionLog {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  plan_id: string | null;
+  season: Season;
+  year: number;
+  crop: string;
+  model_version: string;
+  is_baseline: boolean;
+  yield_range_q: [number, number];
+  profit_range_etb: [number, number] | null;
+  confidence: Confidence;
+  reasons: string[];
+  estimated_at: string;
+  actual_harvest_id: string | null;
+  actual_yield_q: number | null;
+  created_at: string;
+}
+
+export interface SoilCalibrationDelta {
+  measured: number;
+  provider_estimate: number | null;
+  delta: number | null;
+  provider_confidence: Confidence | null;
+}
+
+export interface SoilCalibration {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  source_type: "lab" | "test_strip";
+  measured_at: string;
+  ph: number | null;
+  organic_carbon: number | null;
+  nitrogen: number | null;
+  phosphorus: number | null;
+  potassium: number | null;
+  texture: string | null;
+  provider_snapshot_id: string | null;
+  comparison_deltas: Record<string, SoilCalibrationDelta>;
+  notes: string;
   created_at: string;
 }
 
@@ -377,6 +578,7 @@ export const UpdatePlotSchema = z.object({
   problems: z.string().trim().max(300).optional(),
   needs_visit: z.boolean().optional(),
   needs_visit_note: z.string().trim().max(300).nullable().optional(),
+  org_id: z.string().min(1).nullable().optional(),
 });
 
 export const CreateSeasonActivitySchema = z.object({
@@ -420,6 +622,38 @@ export const ChannelInboundSchema = z.object({
   call_minutes: z.number().nonnegative().max(60).optional(),
 });
 
+export const SoilCalibrationCreateSchema = z
+  .object({
+    source_type: z.enum(["lab", "test_strip"]),
+    measured_at: z.string().optional(),
+    ph: z.number().min(3).max(10).nullable().optional(),
+    organic_carbon: z.number().nonnegative().max(200).nullable().optional(),
+    nitrogen: z.number().nonnegative().max(50).nullable().optional(),
+    phosphorus: z.number().nonnegative().max(500).nullable().optional(),
+    potassium: z.number().nonnegative().max(2000).nullable().optional(),
+    texture: z.string().trim().max(80).nullable().optional(),
+    notes: z.string().trim().max(300).default(""),
+  })
+  .refine(
+    (v) =>
+      v.ph !== undefined && v.ph !== null
+        ? true
+        : v.organic_carbon !== undefined && v.organic_carbon !== null
+          ? true
+          : v.nitrogen !== undefined && v.nitrogen !== null
+            ? true
+            : v.phosphorus !== undefined && v.phosphorus !== null
+              ? true
+              : v.potassium !== undefined && v.potassium !== null
+                ? true
+                : Boolean(v.texture),
+    { message: "Provide at least one measured soil value" }
+  );
+
+export const ModelSwitchSchema = z.object({
+  mode: z.enum(["auto", "baseline"]),
+});
+
 export const AdviceFeedbackCreateSchema = z
   .object({
     screen: z.enum(["snapshot", "plan", "explain"]),
@@ -449,6 +683,19 @@ export const CreateFarmerSchema = z.object({
   name: z.string().trim().min(2).max(120),
   village_or_woreda: z.string().trim().min(2).max(120),
   consent: z.literal(true),
+  org_id: z.string().min(1).nullable().optional(),
+  org_consent: z.boolean().optional(),
+});
+
+export const CreateOrgSchema = z.object({
+  name: z.string().trim().min(2).max(140),
+  org_type: z.enum(["cooperative", "union", "ngo"]),
+  region_or_woreda: z.string().trim().max(140).default(""),
+});
+
+export const AddOrgMemberSchema = z.object({
+  email: z.string().email(),
+  role: z.enum(["admin", "agent", "member"]),
 });
 
 export const CreatePlotSchema = z
@@ -493,4 +740,24 @@ export const HarvestCreateSchema = z.object({
   total_cost_etb: z.number().nonnegative().max(100000000),
   price_etb_per_quintal: z.number().nonnegative().max(1000000),
   estimated_yield_quintal: z.number().nonnegative().max(100000).nullable().optional(),
+});
+
+export const ConsentScopeSchema = z.enum([
+  "plots_boundaries",
+  "seasons_crops",
+  "yields",
+  "inputs",
+  "harvest_financials",
+]);
+
+export const CreateConsentGrantSchema = z.object({
+  farmer_id: z.string().min(1),
+  partner_email: z.string().trim().email(),
+  partner_name: z.string().trim().min(2).max(120),
+  partner_kind: z.enum(["lender", "insurer", "agronomy_partner", "other"]).default("lender"),
+  scopes: z.array(ConsentScopeSchema).min(1),
+  duration_days: z.number().int().min(1).max(365).default(30),
+  consent_language: z.enum(["en", "am", "om"]).default("en"),
+  consent_confirmed: z.literal(true),
+  consent_text: z.string().trim().min(5).max(800),
 });

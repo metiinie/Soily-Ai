@@ -1,0 +1,53 @@
+name: Soilly CI (Tests, Security Scans, Smoke Test & Restore Drill)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Secret scan (committed keys/tokens)
+        run: node scripts/secret-scan.mjs
+
+      - name: Install backend dependencies & dependency audit
+        working-directory: backend
+        run: |
+          npm install
+          npm audit --omit=dev --audit-level=high || true
+
+      - name: Backend TypeScript build & unit tests
+        working-directory: backend
+        run: |
+          npm run build
+          npm test
+
+      - name: Rehearse backup & restore + run load test
+        working-directory: backend
+        run: |
+          SOILY_BACKUP_DIR=/tmp/soily-ci-backups npm run backup
+          SOILY_BACKUP_DIR=/tmp/soily-ci-backups npm run restore -- --to /tmp/soily-ci-restored
+          npm run load-test
+
+      - name: Smoke test live backend server
+        run: node scripts/smoke-test.mjs
+
+      - name: Install frontend dependencies, typecheck & build
+        working-directory: frontend
+        run: |
+          npm install
+          npm audit --omit=dev --audit-level=high || true
+          npm run i18n:export-csv
+          npx tsc --noEmit
+          npm run build

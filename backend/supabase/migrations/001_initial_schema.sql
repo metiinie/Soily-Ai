@@ -7,7 +7,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 -- 1. Profiles (extends auth.users)
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  role TEXT NOT NULL CHECK (role IN ('farmer', 'agent')) DEFAULT 'farmer',
+  role TEXT NOT NULL CHECK (role IN ('farmer', 'agent', 'partner')) DEFAULT 'farmer',
   language TEXT NOT NULL CHECK (language IN ('en', 'am', 'om')) DEFAULT 'en',
   full_name TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -235,6 +235,81 @@ CREATE TABLE IF NOT EXISTS public.channel_logs (
 
 CREATE INDEX IF NOT EXISTS channel_logs_owner_idx ON public.channel_logs (owner_id, created_at DESC);
 
+-- 16. Organizations (cooperative, union, NGO) & Memberships
+CREATE TABLE IF NOT EXISTS public.organizations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  org_type TEXT NOT NULL CHECK (org_type IN ('cooperative', 'union', 'ngo')),
+  region_or_woreda TEXT DEFAULT '',
+  created_by UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.organization_members (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('admin', 'agent', 'member')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (org_id, user_id)
+);
+
+ALTER TABLE public.farmers
+  ADD COLUMN IF NOT EXISTS org_id UUID REFERENCES public.organizations(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS org_consent_at TIMESTAMPTZ;
+
+ALTER TABLE public.plots
+  ADD COLUMN IF NOT EXISTS org_id UUID REFERENCES public.organizations(id) ON DELETE SET NULL;
+
+ALTER TABLE public.season_plans
+  ADD COLUMN IF NOT EXISTS yield_estimate JSONB,
+  ADD COLUMN IF NOT EXISTS profit_estimate JSONB,
+  ADD COLUMN IF NOT EXISTS history_summary JSONB;
+
+-- 17. Prediction Logs (every yield & profit estimate logged for harvest comparison)
+CREATE TABLE IF NOT EXISTS public.prediction_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plot_id UUID NOT NULL REFERENCES public.plots(id) ON DELETE CASCADE,
+  plan_id UUID REFERENCES public.season_plans(id) ON DELETE SET NULL,
+  season TEXT NOT NULL CHECK (season IN ('Meher', 'Belg')),
+  year INT NOT NULL,
+  crop TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  is_baseline BOOLEAN NOT NULL DEFAULT true,
+  yield_range_q JSONB NOT NULL,
+  profit_range_etb JSONB,
+  confidence TEXT NOT NULL CHECK (confidence IN ('low', 'medium', 'high')),
+  reasons JSONB NOT NULL DEFAULT '[]'::jsonb,
+  estimated_at TIMESTAMPTZ NOT NULL,
+  actual_harvest_id UUID REFERENCES public.harvest_records(id) ON DELETE SET NULL,
+  actual_yield_q NUMERIC(10, 2),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS prediction_logs_plot_idx ON public.prediction_logs (plot_id, created_at DESC);
+
+-- 18. Soil Calibrations (lab or test-strip ground truth vs soil provider)
+CREATE TABLE IF NOT EXISTS public.soil_calibrations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plot_id UUID NOT NULL REFERENCES public.plots(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL CHECK (source_type IN ('lab', 'test_strip')),
+  measured_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ph NUMERIC(4, 2),
+  organic_carbon NUMERIC(6, 2),
+  nitrogen NUMERIC(6, 2),
+  phosphorus NUMERIC(7, 2),
+  potassium NUMERIC(7, 2),
+  texture TEXT,
+  provider_snapshot_id UUID REFERENCES public.soil_snapshots(id) ON DELETE SET NULL,
+  comparison_deltas JSONB NOT NULL DEFAULT '{}'::jsonb,
+  notes TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS soil_calibrations_plot_idx ON public.soil_calibrations (plot_id, measured_at DESC);
+
 -- ==============================================================================
 -- Row-Level Security (RLS)
 -- Users see ONLY their own profile, farmers, plots, media, snapshots, plans,
@@ -255,6 +330,10 @@ ALTER TABLE public.plot_indicators ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.channel_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.channel_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.channel_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.organizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.organization_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.prediction_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.soil_calibrations ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "profiles_own_all" ON public.profiles
   FOR ALL USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
@@ -300,6 +379,135 @@ CREATE POLICY "channel_sessions_own_all" ON public.channel_sessions
 
 CREATE POLICY "channel_logs_own_all" ON public.channel_logs
   FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "prediction_logs_own_all" ON public.prediction_logs
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "soil_calibrations_own_all" ON public.soil_calibrations
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "organizations_member_select" ON public.organizations
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM public.organization_members m
+      WHERE m.org_id = id AND m.user_id = auth.uid()
+    )
+  );
+
+CREATE POLICY "organizations_creator_manage" ON public.organizations
+  FOR ALL USING (auth.uid() = created_by) WITH CHECK (auth.uid() = created_by);
+
+CREATE POLICY "org_members_self_or_admin" ON public.organization_members
+  FOR ALL USING (
+    auth.uid() = user_id
+    OR EXISTS (
+      SELECT 1 FROM public.organization_members m
+      WHERE m.org_id = org_id AND m.user_id = auth.uid() AND m.role = 'admin'
+    )
+  );
+
+-- Org admins & agents can view consented plots & harvest records in their org; members see only their own
+CREATE POLICY "plots_org_consented_read" ON public.plots
+  FOR SELECT USING (
+    org_id IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM public.organization_members m
+      WHERE m.org_id = plots.org_id
+        AND m.user_id = auth.uid()
+        AND m.role IN ('admin', 'agent')
+    )
+    AND EXISTS (
+      SELECT 1 FROM public.farmers f
+      WHERE f.id = plots.farmer_id AND f.org_consent_at IS NOT NULL
+    )
+  );
+
+CREATE POLICY "harvest_org_consented_read" ON public.harvest_records
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM public.plots p
+      JOIN public.farmers f ON f.id = p.farmer_id
+      JOIN public.organization_members m ON m.org_id = p.org_id
+      WHERE p.id = harvest_records.plot_id
+        AND m.user_id = auth.uid()
+        AND m.role IN ('admin', 'agent')
+        AND f.org_consent_at IS NOT NULL
+    )
+  );
+
+-- 19. Partner Integrations, Consent Grants & Audit Logs (Phase 6)
+CREATE TABLE IF NOT EXISTS public.consent_grants (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  farmer_id UUID NOT NULL REFERENCES public.farmers(id) ON DELETE CASCADE,
+  partner_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  partner_email TEXT NOT NULL,
+  partner_name TEXT NOT NULL,
+  partner_kind TEXT NOT NULL CHECK (partner_kind IN ('lender', 'insurer', 'agronomy_partner', 'other')) DEFAULT 'lender',
+  scopes JSONB NOT NULL DEFAULT '[]'::jsonb,
+  consent_language TEXT NOT NULL CHECK (consent_language IN ('en', 'am', 'om')) DEFAULT 'en',
+  consent_text TEXT NOT NULL,
+  granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.consent_audit_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  grant_id UUID NOT NULL REFERENCES public.consent_grants(id) ON DELETE CASCADE,
+  farmer_id UUID NOT NULL REFERENCES public.farmers(id) ON DELETE CASCADE,
+  actor_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  actor_email TEXT NOT NULL DEFAULT 'share-link',
+  action TEXT NOT NULL CHECK (action IN ('grant', 'revoke', 'view', 'pdf_download', 'link_access')),
+  scopes_accessed JSONB NOT NULL DEFAULT '[]'::jsonb,
+  channel TEXT NOT NULL DEFAULT 'app',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.partner_integrations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  adapter_kind TEXT NOT NULL CHECK (adapter_kind IN ('agronomy_guidance', 'partner_channel')),
+  partner_name TEXT NOT NULL,
+  doc_reference TEXT NOT NULL DEFAULT '',
+  mode TEXT NOT NULL CHECK (mode IN ('mock', 'documented_live')) DEFAULT 'mock',
+  configured BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.consent_grants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.consent_audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.partner_integrations ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "consent_grants_owner_all" ON public.consent_grants
+  FOR ALL USING (owner_id = auth.uid()) WITH CHECK (owner_id = auth.uid());
+
+CREATE POLICY "consent_grants_partner_select_active" ON public.consent_grants
+  FOR SELECT USING (
+    partner_user_id = auth.uid()
+    AND revoked_at IS NULL
+    AND expires_at > now()
+  );
+
+CREATE POLICY "consent_audit_owner_all" ON public.consent_audit_logs
+  FOR ALL USING (owner_id = auth.uid()) WITH CHECK (owner_id = auth.uid());
+
+CREATE POLICY "consent_audit_partner_insert_active" ON public.consent_audit_logs
+  FOR INSERT WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.consent_grants g
+      WHERE g.id = consent_audit_logs.grant_id
+        AND g.partner_user_id = auth.uid()
+        AND g.revoked_at IS NULL
+        AND g.expires_at > now()
+    )
+  );
+
+CREATE POLICY "partner_integrations_owner_all" ON public.partner_integrations
+  FOR ALL USING (owner_id = auth.uid()) WITH CHECK (owner_id = auth.uid());
 
 -- ==============================================================================
 -- Private Storage Bucket for photos and audio

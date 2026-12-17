@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { AdviceFeedbackCard } from "@/components/AdviceFeedbackCard";
 import { ChannelLinkCard } from "@/components/ChannelLinkCard";
+import { SoilCalibrationCard } from "@/components/SoilCalibrationCard";
 import { WatchSection } from "@/components/WatchSection";
 import { useApp } from "@/components/AppContext";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
@@ -30,9 +31,11 @@ import type {
   PlotEvent,
   PlotIndicator,
   PlotMedia,
+  PredictionLog,
   Season,
   SeasonActivity,
   SeasonPlan,
+  SoilCalibration,
   SoilSnapshot,
   ThisWeekSummary,
 } from "@/lib/types";
@@ -89,6 +92,8 @@ export default function PlotDetailPage() {
   const [indicators, setIndicators] = useState<PlotIndicator[]>([]);
   const [events, setEvents] = useState<PlotEvent[]>([]);
   const [channelLinks, setChannelLinks] = useState<ChannelLink[]>([]);
+  const [calibrations, setCalibrations] = useState<SoilCalibration[]>([]);
+  const [predictions, setPredictions] = useState<PredictionLog[]>([]);
 
   const fetchSnapshot = useCallback(
     async (force = false) => {
@@ -132,8 +137,14 @@ export default function PlotDetailPage() {
           }),
         });
         if (res.ok) {
-          const data = (await res.json()) as { plan: SeasonPlan };
+          const data = (await res.json()) as {
+            plan: SeasonPlan;
+            prediction?: PredictionLog;
+          };
           setPlan(data.plan);
+          if (data.prediction) {
+            setPredictions((prev) => [data.prediction!, ...prev]);
+          }
         }
       } finally {
         setGeneratingPlan(false);
@@ -169,6 +180,8 @@ export default function PlotDetailPage() {
           events?: PlotEvent[];
           this_week?: ThisWeekSummary | null;
           channel_links?: ChannelLink[];
+          calibrations?: SoilCalibration[];
+          predictions?: PredictionLog[];
         };
         if (!active) return;
         setPlot(data.plot);
@@ -177,6 +190,8 @@ export default function PlotDetailPage() {
         setIndicators(data.indicators || []);
         setEvents(data.events || []);
         setChannelLinks(data.channel_links || []);
+        setCalibrations(data.calibrations || []);
+        setPredictions(data.predictions || []);
         setEditPlotName(data.plot.name);
         setEditAreaHa(String(data.plot.area_ha));
         setEditLastCrop(data.plot.last_crop || "");
@@ -856,6 +871,98 @@ export default function PlotDetailPage() {
 
           {plan && (
             <div className="space-y-3">
+              {plan.history_summary?.last_season_outcome && (
+                <div
+                  data-testid="plan-last-season-summary"
+                  className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs space-y-1"
+                >
+                  <p className="font-extrabold text-stone-800">{dict.learning.lastSeasonTitle}</p>
+                  <p className="text-stone-700">
+                    {plan.history_summary.last_season_outcome.summary}
+                  </p>
+                </div>
+              )}
+
+              {(plan.yield_estimate || plan.profit_estimate) && (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {plan.yield_estimate && (
+                    <div
+                      data-testid="plan-yield-estimate"
+                      className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-xs space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-emerald-950">
+                          {dict.learning.yieldEstimateTitle}
+                        </span>
+                        <ConfidenceBadge confidence={plan.yield_estimate.confidence} />
+                      </div>
+                      <p className="text-sm font-extrabold text-stone-900">
+                        {plan.yield_estimate.yield_range_q[0]}–{plan.yield_estimate.yield_range_q[1]} q
+                        <span className="ml-1 text-[11px] font-medium text-stone-600">
+                          ({plan.yield_estimate.yield_range_q_per_ha[0]}–
+                          {plan.yield_estimate.yield_range_q_per_ha[1]} q/ha)
+                        </span>
+                      </p>
+                      <p className="text-[10px] font-mono text-stone-600">
+                        {dict.learning.modelVersion}: {plan.yield_estimate.model_version} ·{" "}
+                        {plan.yield_estimate.estimated_at.slice(0, 10)}
+                      </p>
+                      {plan.yield_estimate.reasons.length > 0 && (
+                        <ul className="list-disc pl-4 text-[11px] text-stone-700">
+                          {plan.yield_estimate.reasons.slice(0, 3).map((r, i) => (
+                            <li key={i}>{r}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {plan.yield_estimate.gate_reason && (
+                        <p className="text-[10px] text-amber-900">
+                          {plan.yield_estimate.gate_reason}
+                        </p>
+                      )}
+                      <Link
+                        href="/learning"
+                        className="inline-block text-[11px] font-bold text-emerald-900 underline"
+                      >
+                        {dict.learning.evalTitle} / {dict.learning.switchBaselineBtn}
+                      </Link>
+                    </div>
+                  )}
+
+                  {plan.profit_estimate && (
+                    <div
+                      data-testid="plan-profit-estimate"
+                      className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-stone-900">
+                          {dict.learning.profitEstimateTitle}
+                        </span>
+                        <ConfidenceBadge confidence={plan.profit_estimate.confidence} />
+                      </div>
+                      {plan.profit_estimate.profit_range_etb ? (
+                        <>
+                          <p className="text-sm font-extrabold text-stone-900">
+                            {plan.profit_estimate.profit_range_etb[0]}–
+                            {plan.profit_estimate.profit_range_etb[1]} ETB
+                          </p>
+                          <p className="text-[11px] text-stone-600">
+                            {plan.profit_estimate.note}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-[11px] font-semibold text-amber-900">
+                          {dict.learning.profitMissing}
+                        </p>
+                      )}
+                      <p className="text-[10px] font-mono text-stone-500">
+                        {plan.profit_estimate.model_version} ·{" "}
+                        {plan.profit_estimate.estimated_at.slice(0, 10)}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {plan.ranked_options.map((opt, idx) => (
                 <div key={opt.crop} className="space-y-2">
                   {idx === 1 && (
@@ -914,6 +1021,14 @@ export default function PlotDetailPage() {
                           <p className="text-stone-600">
                             <span className="font-bold">{dict.plan.whyLabel}:</span> {rec.reason}
                           </p>
+                          {rec.previous_outcome && (
+                            <p
+                              data-testid={`tried-before-${rec.rule_id}`}
+                              className="rounded-md bg-amber-50 border border-amber-200 px-2 py-1 text-[11px] font-semibold text-amber-950"
+                            >
+                              {dict.learning.triedBeforeBadge}: {rec.previous_outcome.summary}
+                            </p>
+                          )}
                           <p className="text-[10px] font-mono text-stone-500">
                             {dict.plan.ruleId}: {rec.rule_id}
                           </p>
@@ -939,6 +1054,12 @@ export default function PlotDetailPage() {
         initialIndicators={indicators}
         initialEvents={events}
         initialMutedTypes={plot.muted_alert_types || []}
+      />
+
+      <SoilCalibrationCard
+        plotId={id}
+        initialCalibrations={calibrations}
+        initialPredictions={predictions}
       />
 
       <ChannelLinkCard plotId={id} initialLinks={channelLinks} />

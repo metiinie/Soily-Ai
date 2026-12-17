@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..", "..");
 const I18N_DIR = path.resolve(__dirname, "..", "src", "i18n");
+const CONFIG_PATH = path.join(ROOT_DIR, "config", "languages.json");
 const DEFAULT_OUT = path.join(ROOT_DIR, "docs", "translations-needs-native-review.csv");
 
 function flattenStrings(obj, prefix = "", out = {}) {
@@ -29,44 +30,54 @@ function csvCell(value) {
 }
 
 export function buildNeedsNativeReviewCsv() {
+  const config = fs.existsSync(CONFIG_PATH)
+    ? JSON.parse(fs.readFileSync(CONFIG_PATH, "utf-8"))
+    : { languages: [{ code: "en" }, { code: "am" }, { code: "om" }] };
+
   const en = JSON.parse(fs.readFileSync(path.join(I18N_DIR, "en.json"), "utf-8"));
-  const am = JSON.parse(fs.readFileSync(path.join(I18N_DIR, "am.json"), "utf-8"));
-  const om = JSON.parse(fs.readFileSync(path.join(I18N_DIR, "om.json"), "utf-8"));
-
-  const amStatus = am._meta?.status || "UNKNOWN";
-  const omStatus = om._meta?.status || "UNKNOWN";
-
   const enFlat = flattenStrings(en);
-  const amFlat = flattenStrings(am);
-  const omFlat = flattenStrings(om);
+
+  const reviewLocales = config.languages
+    .map((l) => l.code)
+    .filter((code) => code !== "en" && fs.existsSync(path.join(I18N_DIR, `${code}.json`)))
+    .map((code) => {
+      const json = JSON.parse(fs.readFileSync(path.join(I18N_DIR, `${code}.json`), "utf-8"));
+      return {
+        code,
+        status: json._meta?.status || "UNKNOWN",
+        flat: flattenStrings(json),
+      };
+    });
 
   const allKeys = Array.from(
-    new Set([...Object.keys(enFlat), ...Object.keys(amFlat), ...Object.keys(omFlat)])
+    new Set([
+      ...Object.keys(enFlat),
+      ...reviewLocales.flatMap((l) => Object.keys(l.flat)),
+    ])
   );
 
-  const rows = [
-    ["key", "en_reference", "am_text", "am_status", "om_text", "om_status", "native_reviewer_notes"],
-  ];
+  const header = ["key", "en_reference"];
+  for (const loc of reviewLocales) {
+    header.push(`${loc.code}_text`, `${loc.code}_status`);
+  }
+  header.push("native_reviewer_notes");
 
+  const rows = [header];
   for (const key of allKeys) {
-    const amText = amFlat[key] ?? "";
-    const omText = omFlat[key] ?? "";
-    const amNeedsReview =
-      amStatus.includes("NEEDS NATIVE REVIEW") || amText.includes("NEEDS NATIVE REVIEW");
-    const omNeedsReview =
-      omStatus.includes("NEEDS NATIVE REVIEW") || omText.includes("NEEDS NATIVE REVIEW");
+    const anyNeedsReview = reviewLocales.some((loc) => {
+      const t = loc.flat[key] ?? "";
+      return loc.status.includes("NEEDS NATIVE REVIEW") || t.includes("NEEDS NATIVE REVIEW");
+    });
+    if (!anyNeedsReview) continue;
 
-    if (!amNeedsReview && !omNeedsReview) continue;
-
-    rows.push([
-      key,
-      enFlat[key] ?? "",
-      amText,
-      amNeedsReview ? "NEEDS NATIVE REVIEW" : amStatus,
-      omText,
-      omNeedsReview ? "NEEDS NATIVE REVIEW" : omStatus,
-      "",
-    ]);
+    const row = [key, enFlat[key] ?? ""];
+    for (const loc of reviewLocales) {
+      const text = loc.flat[key] ?? "";
+      const needs = loc.status.includes("NEEDS NATIVE REVIEW") || text.includes("NEEDS NATIVE REVIEW");
+      row.push(text, needs ? "NEEDS NATIVE REVIEW" : loc.status);
+    }
+    row.push("");
+    rows.push(row);
   }
 
   return "\uFEFF" + rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n";

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sprout, UserCheck } from "lucide-react";
 import { useApp } from "@/components/AppContext";
-import type { Role } from "@/lib/types";
+import type { Role, UserProfile } from "@/lib/types";
 
 export default function LoginPage() {
   const { dict, config, language, setUser } = useApp();
@@ -28,13 +28,13 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password, role, language }),
       });
-      const data = (await res.json()) as { user?: never; error?: string };
+      const data = (await res.json()) as { user?: UserProfile; error?: string };
       if (!res.ok) {
         setError(data.error || "Authentication failed");
         return;
       }
       setUser(data.user ?? null);
-      router.push("/");
+      router.push(data.user?.role === "partner" ? "/partner" : "/");
       router.refresh();
     } catch {
       setError("Network error");
@@ -52,13 +52,13 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: demoEmail, password: "demo-password" }),
       });
-      const data = (await res.json()) as { user?: never; error?: string };
+      const data = (await res.json()) as { user?: UserProfile; error?: string };
       if (!res.ok) {
         setError(data.error || "Demo login failed");
         return;
       }
       setUser(data.user ?? null);
-      router.push("/");
+      router.push(data.user?.role === "partner" ? "/partner" : "/");
       router.refresh();
     } finally {
       setBusy(false);
@@ -115,19 +115,23 @@ export default function LoginPage() {
               <label className="mb-1 block text-xs font-bold text-stone-700">
                 {dict.auth.role}
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                {(["farmer", "agent"] as Role[]).map((r) => (
+              <div className="grid grid-cols-3 gap-2">
+                {(["farmer", "agent", "partner"] as Role[]).map((r) => (
                   <button
                     key={r}
                     type="button"
                     onClick={() => setRole(r)}
-                    className={`min-h-[48px] rounded-xl border text-sm font-bold ${
+                    className={`min-h-[48px] rounded-xl border px-2 text-xs font-bold ${
                       role === r
                         ? "border-emerald-700 bg-emerald-700 text-white"
                         : "border-stone-300 bg-stone-50 text-stone-800"
                     }`}
                   >
-                    {r === "farmer" ? dict.auth.roleFarmer : dict.auth.roleAgent}
+                    {r === "farmer"
+                      ? dict.auth.roleFarmer
+                      : r === "agent"
+                        ? dict.auth.roleAgent
+                        : dict.sharing.rolePartner}
                   </button>
                 ))}
               </div>
@@ -187,6 +191,15 @@ export default function LoginPage() {
               className="min-h-[48px] rounded-xl border border-emerald-400 bg-white px-3 text-sm font-bold text-emerald-950 shadow-xs"
             >
               {dict.auth.demoAgent}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => quickDemoLogin("lender@soily.demo")}
+              data-testid="demo-lender-btn"
+              className="min-h-[48px] rounded-xl border border-emerald-400 bg-white px-3 text-sm font-bold text-emerald-950 shadow-xs"
+            >
+              {dict.sharing.demoLender}
             </button>
           </div>
         </div>

@@ -6,10 +6,18 @@ import type {
   ChannelLinkStatus,
   ChannelLog,
   ChannelSession,
+  ConsentAuditAction,
+  ConsentAuditLog,
+  ConsentGrant,
+  ConsentScope,
   Farmer,
   FeedbackScreen,
   HarvestRecord,
   Language,
+  Organization,
+  OrganizationMember,
+  OrgMemberRole,
+  OrgType,
   PhotoCues,
   Plot,
   PlotEvent,
@@ -17,10 +25,12 @@ import type {
   PlotIndicator,
   PlotMedia,
   PlotMessage,
+  PredictionLog,
   Role,
   Season,
   SeasonActivity,
   SeasonPlan,
+  SoilCalibration,
   SoilSnapshot,
   WatchAlertType,
 } from "../types";
@@ -29,7 +39,13 @@ export interface DataRepository {
   listFarmers(ownerId: string): Promise<Farmer[]>;
   createFarmer(
     ownerId: string,
-    input: { name: string; village_or_woreda: string; consent_at: string }
+    input: {
+      name: string;
+      village_or_woreda: string;
+      consent_at: string;
+      org_id?: string | null;
+      org_consent_at?: string | null;
+    }
   ): Promise<Farmer>;
   updateFarmer(
     ownerId: string,
@@ -50,6 +66,7 @@ export interface DataRepository {
       last_crop: string;
       inputs_used: string;
       problems: string;
+      org_id?: string | null;
     }
   ): Promise<Plot>;
   updatePlot(
@@ -66,6 +83,7 @@ export interface DataRepository {
       needs_visit_note?: string | null;
       needs_visit_at?: string | null;
       muted_alert_types?: WatchAlertType[];
+      org_id?: string | null;
     }
   ): Promise<Plot | null>;
 
@@ -109,6 +127,7 @@ export interface DataRepository {
   ): Promise<SoilSnapshot | null>;
 
   getLatestPlan(ownerId: string, plotId: string): Promise<SeasonPlan | null>;
+  listPlans(ownerId: string, plotId: string): Promise<SeasonPlan[]>;
   savePlan(
     ownerId: string,
     input: Omit<SeasonPlan, "id" | "owner_id" | "created_at">
@@ -227,6 +246,115 @@ export interface DataRepository {
     input: Omit<ChannelLog, "id" | "owner_id" | "created_at">
   ): Promise<ChannelLog>;
   listChannelLogs(ownerId: string, limit?: number): Promise<ChannelLog[]>;
+
+  listOrganizations(userId: string): Promise<Array<Organization & { my_role: OrgMemberRole }>>;
+  createOrganization(
+    userId: string,
+    input: { name: string; org_type: OrgType; region_or_woreda: string }
+  ): Promise<Organization>;
+  getOrgMembership(userId: string, orgId: string): Promise<OrganizationMember | null>;
+  listOrgMembers(userId: string, orgId: string): Promise<OrganizationMember[]>;
+  addOrgMemberByEmail(
+    adminUserId: string,
+    orgId: string,
+    email: string,
+    role: OrgMemberRole
+  ): Promise<OrganizationMember>;
+  getOrgScopedData(
+    userId: string,
+    orgId: string
+  ): Promise<{
+    organization: Organization;
+    myRole: OrgMemberRole;
+    plots: Plot[];
+    harvests: HarvestRecord[];
+    farmers: Farmer[];
+  } | null>;
+  getFarmerScopedData(
+    userId: string,
+    farmerId: string
+  ): Promise<{
+    farmer: Farmer;
+    plots: Plot[];
+    harvests: HarvestRecord[];
+  } | null>;
+
+  listPredictionLogs(ownerId: string, plotId: string): Promise<PredictionLog[]>;
+  addPredictionLog(
+    ownerId: string,
+    input: Omit<PredictionLog, "id" | "owner_id" | "created_at">
+  ): Promise<PredictionLog>;
+  linkPredictionToHarvest(
+    ownerId: string,
+    plotId: string,
+    season: Season,
+    year: number,
+    harvestId: string,
+    actualYieldQ: number
+  ): Promise<void>;
+
+  listSoilCalibrations(ownerId: string, plotId: string): Promise<SoilCalibration[]>;
+  addSoilCalibration(
+    ownerId: string,
+    input: Omit<SoilCalibration, "id" | "owner_id" | "created_at">
+  ): Promise<SoilCalibration>;
+
+  listLearningDataset(ownerId: string): Promise<{
+    plots: Plot[];
+    harvests: HarvestRecord[];
+    snapshots: SoilSnapshot[];
+    indicators: PlotIndicator[];
+    activities: SeasonActivity[];
+    calibrations: SoilCalibration[];
+  }>;
+
+  // Phase 6: Consent Center, Partner Sharing & Audit Log
+  listConsentGrants(ownerId: string, farmerId?: string): Promise<ConsentGrant[]>;
+  createConsentGrant(
+    ownerId: string,
+    input: {
+      farmer_id: string;
+      partner_email: string;
+      partner_name: string;
+      partner_kind: ConsentGrant["partner_kind"];
+      scopes: ConsentScope[];
+      consent_language: Language;
+      consent_text: string;
+      expires_at: string;
+    }
+  ): Promise<ConsentGrant>;
+  revokeConsentGrant(ownerId: string, grantId: string): Promise<ConsentGrant | null>;
+  getConsentGrantPublicById(grantId: string): Promise<{
+    grant: ConsentGrant;
+    farmer: Farmer;
+    plots: Plot[];
+    harvests: HarvestRecord[];
+    activities: SeasonActivity[];
+  } | null>;
+  listConsentAuditLogs(ownerId: string, grantId?: string): Promise<ConsentAuditLog[]>;
+  addConsentAuditLog(input: {
+    owner_id: string;
+    grant_id: string;
+    farmer_id: string;
+    actor_id: string | null;
+    actor_email: string;
+    action: ConsentAuditAction;
+    scopes_accessed: ConsentScope[];
+    channel: string;
+    note?: string;
+  }): Promise<ConsentAuditLog>;
+  listPartnerGrantedData(
+    partnerUserId: string,
+    partnerEmail: string
+  ): Promise<
+    Array<{
+      grant: ConsentGrant;
+      farmer: Farmer;
+      plots: Plot[];
+      harvests: HarvestRecord[];
+      activities: SeasonActivity[];
+    }>
+  >;
 
   updateProfileLanguage(userId: string, language: Language): Promise<void>;
   updateUserRole?(userId: string, role: Role): Promise<void>;

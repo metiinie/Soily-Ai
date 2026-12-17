@@ -1,3 +1,4 @@
+import { withProviderResilience } from "../../monitoring/telemetry";
 import { ProviderTtlCache } from "../cache";
 import { MockSatelliteProvider } from "./mock";
 import type { SatelliteCueSummary, SatelliteProvider } from "./types";
@@ -23,7 +24,12 @@ class CachedSatelliteProvider implements SatelliteProvider {
     const key = `${this.inner.name}:${lat.toFixed(3)},${lon.toFixed(3)}:${dateStr}`;
     const cached = satelliteCache.get(key);
     if (cached) return { ...cached, cached: true };
-    const fresh = await this.inner.getVegetationCue(lat, lon, dateStr);
+    const fresh = await withProviderResilience({
+      category: "satellite",
+      provider: this.inner.name,
+      retries: 1,
+      fn: () => this.inner.getVegetationCue(lat, lon, dateStr),
+    });
     satelliteCache.set(key, fresh);
     return { ...fresh, cached: false };
   }

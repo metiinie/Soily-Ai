@@ -2,6 +2,32 @@
 
 All notable changes to Soilly are documented in this file.
 
+## [Phase 6 - Partner Integrations & Consent-Based Sharing] - 2026-12-17
+### Added
+- **Mock-First Partner Integration Adapters (`backend/src/integrations/`):** Added `AgronomyGuidanceAdapter` and `PartnerChannelIntegrationAdapter` with deterministic mocks (`MockAgronomyGuidanceAdapter`, `MockPartnerChannelAdapter`) and documentation-gated live adapters that refuse to assume undocumented partner APIs.
+- **Verified Farmer Production Records (`backend/src/sharing/production-record.ts`):** Generates HMAC-SHA256 signed farmer production records (plot boundaries, seasons, crops, yields, inputs) as verified JSON, signed PDF (`buildFarmerProductionRecordPdf`), and HMAC-signed expiring share links (`/api/share/:token`, `/share/[token]`), filtered strictly to granted scopes.
+- **Consent Center & Audit Log (`008_partner_sharing.sql`, `001_initial_schema.sql`):** Added `consent_grants` and `consent_audit_logs` tables with RLS so nothing is shared by default, consent is shown and stamped in the farmer's language (`en`/`am`/`om`), access expires automatically or revokes in one tap (`POST /api/consent-grants/:id/revoke`), and every `grant`, `revoke`, `view`, `pdf_download`, and `link_access` is logged.
+- **Read-Only Partner Accounts (`role = "partner"`):** Added read-only partner role, demo lender account (`lender@soily.demo`), strict router write/private-route isolation (`403`), `GET /api/partner/records`, `GET /api/partner/records/:id/pdf`, and the `/partner` portal UI.
+- **Frontend & Legal Docs:** Added `/consent`, `/partner`, and `/share/[token]` pages with `en`/`am`/`om` i18n (`NEEDS NATIVE REVIEW`), updated `sw.js` & `LoginPage`, and added [`docs/DATA_PROTECTION_CHECKLIST.md`](DATA_PROTECTION_CHECKLIST.md) for legal review.
+- **Tests:** Added `backend/tests/unit/partner-sharing.test.ts`.
+
+## [Phase 5 - Honest Learning with Uncertainty] - 2026-12-17
+### Added
+- **Evaluation Harness & Shipping Gate (`backend/src/learning/eval-harness.ts`, `model-registry.ts`):** Hold-out plot evaluation (`10+` held-out plots, `2+` completed seasons, `30+` plots per crop) comparing `baseline-crop-avg-v1` vs `yield-explainable-v1` (MAE, RMSE, range coverage). Enforces keeping the live app on baseline until real harvest records meet the gate and explainable error beats baseline, plus instant switch back to baseline (`POST /api/learning/model-switch`).
+- **Explainable Yield & Farmer-History Profit Models (`yield-model.ts`, `profit-model.ts`):** Yield estimates always return ranges (`[min, max]` in quintals and q/ha) using soil (calibrated when present), weather, cloud-guarded NDVI, and season activities with top reasons. Profit estimates compute revenue minus cost ranges strictly from the farmer's own harvest records (returning missing/null when no prior farmer price/cost history exists).
+- **Prediction Logging & Soil Calibration (`007_learning.sql`, `001_initial_schema.sql`, `soil-calibration.ts`):** Logs every plan prediction to `prediction_logs` and links `actual_harvest_id` / `actual_yield_q` when harvest is recorded; accepts lab or test-strip soil results (`POST /api/plots/:id/calibration`) with deltas against the provider estimate.
+- **History-Aware Plans (`backend/src/agronomy/rules-engine.ts`):** Summarizes `last_season_outcome` and attaches `previous_outcome` ("Tried before") badges when a rule was part of a prior harvested season plan, without auto-altering agronomic rules.
+- **Frontend Learning & Calibration UI:** Updated `/plots/[id]` Season Plan cards + added `<SoilCalibrationCard />` and `/learning` Evaluation & Model Switch page with `en`/`am`/`om` i18n (`NEEDS NATIVE REVIEW`).
+- **Tests:** Added `backend/tests/unit/learning.test.ts`.
+
+## [Phase 4 - Organizations & Performance Analytics] - 2026-12-17
+### Added
+- **Organizations & Roles (`006_organizations.sql`, `001_initial_schema.sql`):** Added `organizations` (`cooperative`, `union`, `ngo`), `organization_members` (`admin`, `agent`, `member`), and `org_id` / `org_consent_at` consent & RLS scoping so members see only their own data and org admins/agents see only consented org records.
+- **Organization & Season Analytics (`backend/src/analytics/org-analytics.ts`):** Computes plots/area, crop breakdowns (hiding groups smaller than 5 plots, showing `n` on every chart/row), production history, estimated vs actual yield, cost and revenue per quintal and per hectare, harvest completion rate, and season-over-season comparison (missing data always stays `null`, never filled in).
+- **PDF & CSV Season Reports (`backend/src/reports/season-report.ts`):** Exportable UTF-8 CSV and PDF 1.4 reports per organization (`/api/orgs/:id/report.csv|pdf`) and per farmer (`/api/farmers/:id/report.csv|pdf`).
+- **Frontend UI:** Added `/orgs` organization dashboard & report export, `/farmers/[id]` season-over-season farmer report page, and `SeasonComparisonCard` on `/plots/[id]/harvest` with `en`/`am`/`om` i18n (`NEEDS NATIVE REVIEW`).
+- **Tests:** Added `backend/tests/unit/organizations.test.ts` and seeded demo cooperative `Ada'a Farmers Cooperative` (`admin@soily.demo`, `agent@soily.demo`, `farmer@soily.demo`).
+
 ## [Phase 3 - Non-Smartphone Channels (Telegram, SMS, IVR)] - 2026-12-17
 ### Added
 - **Channel Adapters (`backend/src/channels/`):** Added `ChannelAdapter` interface with Telegram Bot adapter + mock (`telegram.ts`), SMS mock gateway + agreement-gated live stub (`sms.ts`), IVR mock gateway + agreement-gated live stub (`ivr.ts`), and 2-sentence script enforcement (`limitToTwoSentences`).

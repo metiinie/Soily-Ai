@@ -1,3 +1,4 @@
+import { withProviderResilience } from "../../monitoring/telemetry";
 import { ProviderTtlCache } from "../cache";
 import { MockWeatherProvider } from "./mock";
 import type { WeatherForecastSummary, WeatherProvider } from "./types";
@@ -23,7 +24,12 @@ class CachedWeatherProvider implements WeatherProvider {
     const key = `${this.inner.name}:${lat.toFixed(3)},${lon.toFixed(3)}:${dateStr}`;
     const cached = weatherCache.get(key);
     if (cached) return { ...cached, cached: true };
-    const fresh = await this.inner.getForecast(lat, lon, dateStr);
+    const fresh = await withProviderResilience({
+      category: "weather",
+      provider: this.inner.name,
+      retries: 1,
+      fn: () => this.inner.getForecast(lat, lon, dateStr),
+    });
     weatherCache.set(key, fresh);
     return { ...fresh, cached: false };
   }

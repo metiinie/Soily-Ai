@@ -1,7 +1,14 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { getDictionary, type TranslationDict } from "@/i18n";
+import {
+  getDictionary,
+  hasLoadedDictionary,
+  registerLanguageDictionary,
+  SUPPORTED_LANGUAGES,
+  type SupportedLanguageEntry,
+  type TranslationDict,
+} from "@/i18n";
 import { listOfflineDrafts, syncOfflineDrafts } from "@/lib/offline-sync";
 import type { Language, UserProfile } from "@/lib/types";
 
@@ -13,6 +20,7 @@ export interface AppRuntimeConfig {
   rulesValidated: boolean;
   rulesVersion: string;
   rulesSourceSystem?: string;
+  supportedLanguages?: SupportedLanguageEntry[];
 }
 
 interface AppContextValue {
@@ -82,8 +90,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === "undefined") return;
 
     const savedLang = localStorage.getItem("soily_lang");
-    if (savedLang === "en" || savedLang === "am" || savedLang === "om") {
-      setLanguageState(savedLang);
+    if (savedLang && SUPPORTED_LANGUAGES.some((l) => l.code === savedLang)) {
+      setLanguageState(savedLang as Language);
     }
 
     try {
@@ -150,6 +158,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setLanguageState(lang);
     if (typeof window !== "undefined") {
       localStorage.setItem("soily_lang", lang);
+    }
+    if (!hasLoadedDictionary(lang)) {
+      fetch(`/api/i18n/${encodeURIComponent(lang)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { dictionary?: Record<string, unknown> } | null) => {
+          if (data?.dictionary) {
+            registerLanguageDictionary(lang, data.dictionary);
+            setLanguageState((curr) => (curr === lang ? (`${lang}` as Language) : curr));
+          }
+        })
+        .catch(() => {});
     }
     if (user) {
       fetch("/api/auth/me", {

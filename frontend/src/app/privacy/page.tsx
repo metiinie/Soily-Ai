@@ -39,14 +39,25 @@ export default function PrivacyPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Link
-          href="/"
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-stone-300 bg-white"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </Link>
-        <h1 className="text-lg font-extrabold text-stone-900">{dict.privacy.title}</h1>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-stone-300 bg-white"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Link>
+          <h1 className="text-lg font-extrabold text-stone-900">{dict.privacy.title}</h1>
+        </div>
+        {user && user.role !== "partner" && (
+          <Link
+            href="/consent"
+            data-testid="open-consent-center-link"
+            className="flex min-h-[44px] items-center rounded-xl bg-emerald-800 px-3 text-xs font-bold text-white"
+          >
+            {dict.sharing.consentCenterTitle}
+          </Link>
+        )}
       </div>
 
       <section

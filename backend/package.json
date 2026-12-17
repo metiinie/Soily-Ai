@@ -8,7 +8,9 @@
     "dev": "tsc && node --env-file-if-exists=.env --watch dist/server.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "backup": "node --env-file-if-exists=.env scripts/backup-db.mjs"
+    "backup": "node --env-file-if-exists=.env scripts/backup-db.mjs",
+    "restore": "node --env-file-if-exists=.env scripts/restore-db.mjs",
+    "load-test": "node scripts/load-test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

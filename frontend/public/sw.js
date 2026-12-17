@@ -1,5 +1,5 @@
 const CACHE_NAME = "soily-shell-v2";
-const SHELL_URLS = ["/", "/login", "/plots/new", "/privacy", "/admin/spend", "/manifest.json", "/icons/icon.svg"];
+const SHELL_URLS = ["/", "/login", "/plots/new", "/privacy", "/consent", "/partner", "/admin/spend", "/orgs", "/learning", "/manifest.json", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

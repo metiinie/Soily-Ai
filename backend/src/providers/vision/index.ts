@@ -1,3 +1,4 @@
+import { withProviderResilience } from "../../monitoring/telemetry";
 import type { PhotoCues } from "../../types";
 import { MockVisionProvider } from "./mock";
 import { sanitizePhotoCues, type VisionProvider } from "./types";
@@ -86,13 +87,26 @@ export class GeminiVisionProvider implements VisionProvider {
 
 export function createVisionProvider(): VisionProvider {
   const mode = (process.env.VISION_PROVIDER || "mock").toLowerCase();
+  const fallback = new MockVisionProvider();
+  let primary: VisionProvider = fallback;
   if (mode === "openai" && process.env.OPENAI_API_KEY) {
-    return new OpenAiVisionProvider();
+    primary = new OpenAiVisionProvider();
+  } else if (mode === "gemini" && process.env.GEMINI_API_KEY) {
+    primary = new GeminiVisionProvider();
   }
-  if (mode === "gemini" && process.env.GEMINI_API_KEY) {
-    return new GeminiVisionProvider();
-  }
-  return new MockVisionProvider();
+
+  return {
+    name: primary.name,
+    analyzeSoilPhoto: (imageBuffer, mimeType) =>
+      withProviderResilience({
+        category: "vision",
+        provider: primary.name,
+        retries: primary === fallback ? 0 : 1,
+        fn: () => primary.analyzeSoilPhoto(imageBuffer, mimeType),
+        fallbackFn:
+          primary === fallback ? undefined : () => fallback.analyzeSoilPhoto(imageBuffer, mimeType),
+      }),
+  };
 }
 
 

@@ -13,10 +13,18 @@ import type {
   ChannelLinkStatus,
   ChannelLog,
   ChannelSession,
+  ConsentAuditAction,
+  ConsentAuditLog,
+  ConsentGrant,
+  ConsentScope,
   Farmer,
   FeedbackScreen,
   HarvestRecord,
   Language,
+  Organization,
+  OrganizationMember,
+  OrgMemberRole,
+  OrgType,
   PhotoCues,
   Plot,
   PlotEvent,
@@ -24,9 +32,11 @@ import type {
   PlotIndicator,
   PlotMedia,
   PlotMessage,
+  PredictionLog,
   Season,
   SeasonActivity,
   SeasonPlan,
+  SoilCalibration,
   SoilSnapshot,
   WatchAlertType,
 } from "../types";
@@ -87,7 +97,13 @@ export class SupabaseDataRepository implements DataRepository {
 
   async createFarmer(
     ownerId: string,
-    input: { name: string; village_or_woreda: string; consent_at: string }
+    input: {
+      name: string;
+      village_or_woreda: string;
+      consent_at: string;
+      org_id?: string | null;
+      org_consent_at?: string | null;
+    }
   ): Promise<Farmer> {
     const supabase = this.client();
     const { data, error } = await supabase
@@ -97,6 +113,8 @@ export class SupabaseDataRepository implements DataRepository {
         name: input.name,
         village_or_woreda: input.village_or_woreda,
         consent_at: input.consent_at,
+        org_id: input.org_id ?? null,
+        org_consent_at: input.org_consent_at ?? null,
       })
       .select()
       .single();
@@ -214,6 +232,7 @@ export class SupabaseDataRepository implements DataRepository {
       last_crop: string;
       inputs_used: string;
       problems: string;
+      org_id?: string | null;
     }
   ): Promise<Plot> {
     const supabase = this.client();
@@ -229,6 +248,7 @@ export class SupabaseDataRepository implements DataRepository {
         last_crop: input.last_crop,
         inputs_used: input.inputs_used,
         problems: input.problems,
+        org_id: input.org_id ?? null,
       })
       .select()
       .single();
@@ -254,6 +274,7 @@ export class SupabaseDataRepository implements DataRepository {
       needs_visit_note?: string | null;
       needs_visit_at?: string | null;
       muted_alert_types?: WatchAlertType[];
+      org_id?: string | null;
     }
   ): Promise<Plot | null> {
     const supabase = this.client();
@@ -273,6 +294,7 @@ export class SupabaseDataRepository implements DataRepository {
     if (input.muted_alert_types !== undefined) {
       patch.muted_alert_types = input.muted_alert_types;
     }
+    if (input.org_id !== undefined) patch.org_id = input.org_id;
 
     const { data, error } = await supabase
       .from("plots")
@@ -414,6 +436,18 @@ export class SupabaseDataRepository implements DataRepository {
       .maybeSingle();
     if (error) throw new Error(error.message);
     return (data as SeasonPlan) || null;
+  }
+
+  async listPlans(ownerId: string, plotId: string): Promise<SeasonPlan[]> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("season_plans")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .eq("plot_id", plotId)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []) as SeasonPlan[];
   }
 
   async savePlan(
@@ -792,9 +826,451 @@ export class SupabaseDataRepository implements DataRepository {
     return (data || []) as ChannelLog[];
   }
 
+  async listOrganizations(
+    userId: string
+  ): Promise<Array<Organization & { my_role: OrgMemberRole }>> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("organization_members")
+      .select("role, organizations(*)")
+      .eq("user_id", userId);
+    if (error) throw new Error(error.message);
+    return (data || [])
+      .filter((row: Record<string, unknown>) => Boolean(row.organizations))
+      .map((row: Record<string, unknown>) => ({
+        ...(row.organizations as Organization),
+        my_role: row.role as OrgMemberRole,
+      }));
+  }
+
+  async createOrganization(
+    userId: string,
+    input: { name: string; org_type: OrgType; region_or_woreda: string }
+  ): Promise<Organization> {
+    const supabase = this.client();
+    const { data: org, error } = await supabase
+      .from("organizations")
+      .insert({ ...input, created_by: userId })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    await supabase
+      .from("organization_members")
+      .insert({ org_id: org.id, user_id: userId, role: "admin" });
+    return org as Organization;
+  }
+
+  async getOrgMembership(userId: string, orgId: string): Promise<OrganizationMember | null> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("organization_members")
+      .select("*")
+      .eq("org_id", orgId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as OrganizationMember) || null;
+  }
+
+  async listOrgMembers(userId: string, orgId: string): Promise<OrganizationMember[]> {
+    const caller = await this.getOrgMembership(userId, orgId);
+    if (!caller) return [];
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("organization_members")
+      .select("*")
+      .eq("org_id", orgId);
+    if (error) throw new Error(error.message);
+    const list = (data || []) as OrganizationMember[];
+    return caller.role === "member" ? list.filter((m) => m.user_id === userId) : list;
+  }
+
+  async addOrgMemberByEmail(
+    adminUserId: string,
+    orgId: string,
+    email: string,
+    role: OrgMemberRole
+  ): Promise<OrganizationMember> {
+    const caller = await this.getOrgMembership(adminUserId, orgId);
+    if (!caller || caller.role !== "admin") {
+      throw new Error("Only organization admins can manage members");
+    }
+    const supabase = this.client();
+    const { data: profile, error: pErr } = await supabase
+      .from("profiles")
+      .select("id, full_name")
+      .ilike("full_name", email)
+      .maybeSingle();
+    if (pErr || !profile) {
+      throw new Error("User lookup requires matching profile in Supabase");
+    }
+    const { data, error } = await supabase
+      .from("organization_members")
+      .upsert({ org_id: orgId, user_id: profile.id, role }, { onConflict: "org_id,user_id" })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as OrganizationMember;
+  }
+
+  async getOrgScopedData(userId: string, orgId: string) {
+    const supabase = this.client();
+    const membership = await this.getOrgMembership(userId, orgId);
+    if (!membership) return null;
+    const { data: org } = await supabase
+      .from("organizations")
+      .select("*")
+      .eq("id", orgId)
+      .maybeSingle();
+    if (!org) return null;
+
+    const { data: plotsRaw } = await supabase
+      .from("plots")
+      .select("*, farmers(id, name, village_or_woreda, org_consent_at, owner_id, consent_at, org_id, created_at)")
+      .eq("org_id", orgId);
+
+    const plots: Plot[] = [];
+    const farmerMap = new Map<string, Farmer>();
+    for (const row of (plotsRaw || []) as Record<string, unknown>[]) {
+      const f = row.farmers as Farmer | null;
+      if (membership.role === "member" && String(row.owner_id) !== userId) continue;
+      if (membership.role !== "member" && String(row.owner_id) !== userId && !f?.org_consent_at) {
+        continue;
+      }
+      if (f) farmerMap.set(f.id, f);
+      plots.push({
+        id: String(row.id),
+        owner_id: String(row.owner_id),
+        farmer_id: String(row.farmer_id),
+        farmer_name: f?.name,
+        village_or_woreda: f?.village_or_woreda,
+        name: String(row.name),
+        geometry: row.geometry_geojson as PlotGeometry,
+        area_ha: Number(row.area_ha),
+        last_crop: String(row.last_crop || ""),
+        inputs_used: String(row.inputs_used || ""),
+        problems: String(row.problems || ""),
+        needs_visit: Boolean(row.needs_visit),
+        org_id: (row.org_id as string | null) ?? null,
+        created_at: String(row.created_at),
+      });
+    }
+
+    const plotIds = plots.map((p) => p.id);
+    const { data: harvestsRaw } = plotIds.length
+      ? await supabase.from("harvest_records").select("*").in("plot_id", plotIds)
+      : { data: [] };
+
+    return {
+      organization: org as Organization,
+      myRole: membership.role,
+      plots,
+      harvests: (harvestsRaw || []) as HarvestRecord[],
+      farmers: Array.from(farmerMap.values()),
+    };
+  }
+
+  async getFarmerScopedData(userId: string, farmerId: string) {
+    const supabase = this.client();
+    const { data: farmer } = await supabase
+      .from("farmers")
+      .select("*")
+      .eq("id", farmerId)
+      .maybeSingle();
+    if (!farmer) return null;
+    const f = farmer as Farmer;
+    let allowed = f.owner_id === userId;
+    if (!allowed && f.org_id && f.org_consent_at) {
+      const m = await this.getOrgMembership(userId, f.org_id);
+      if (m && (m.role === "admin" || m.role === "agent")) allowed = true;
+    }
+    if (!allowed) return null;
+    const { data: plotsRaw } = await supabase.from("plots").select("*").eq("farmer_id", farmerId);
+    const plots = (plotsRaw || []).map((row: Record<string, unknown>) => ({
+      ...(row as unknown as Plot),
+      geometry: row.geometry_geojson as PlotGeometry,
+      area_ha: Number(row.area_ha),
+    }));
+    const plotIds = plots.map((p) => p.id);
+    const { data: harvestsRaw } = plotIds.length
+      ? await supabase.from("harvest_records").select("*").in("plot_id", plotIds)
+      : { data: [] };
+    return { farmer: f, plots, harvests: (harvestsRaw || []) as HarvestRecord[] };
+  }
+
+  async listPredictionLogs(ownerId: string, plotId: string): Promise<PredictionLog[]> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("prediction_logs")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .eq("plot_id", plotId)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []) as PredictionLog[];
+  }
+
+  async addPredictionLog(
+    ownerId: string,
+    input: Omit<PredictionLog, "id" | "owner_id" | "created_at">
+  ): Promise<PredictionLog> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("prediction_logs")
+      .insert({ owner_id: ownerId, ...input })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as PredictionLog;
+  }
+
+  async linkPredictionToHarvest(
+    ownerId: string,
+    plotId: string,
+    season: Season,
+    year: number,
+    harvestId: string,
+    actualYieldQ: number
+  ): Promise<void> {
+    const supabase = this.client();
+    await supabase
+      .from("prediction_logs")
+      .update({ actual_harvest_id: harvestId, actual_yield_q: actualYieldQ })
+      .eq("owner_id", ownerId)
+      .eq("plot_id", plotId)
+      .eq("season", season)
+      .eq("year", year)
+      .is("actual_harvest_id", null);
+  }
+
+  async listSoilCalibrations(ownerId: string, plotId: string): Promise<SoilCalibration[]> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("soil_calibrations")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .eq("plot_id", plotId)
+      .order("measured_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []) as SoilCalibration[];
+  }
+
+  async addSoilCalibration(
+    ownerId: string,
+    input: Omit<SoilCalibration, "id" | "owner_id" | "created_at">
+  ): Promise<SoilCalibration> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("soil_calibrations")
+      .insert({ owner_id: ownerId, ...input })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as SoilCalibration;
+  }
+
+  async listLearningDataset(ownerId: string) {
+    const plots = await this.listPlots(ownerId);
+    const supabase = this.client();
+    const [h, s, i, a, c] = await Promise.all([
+      supabase.from("harvest_records").select("*").eq("owner_id", ownerId),
+      supabase.from("soil_snapshots").select("*").eq("owner_id", ownerId),
+      supabase.from("plot_indicators").select("*").eq("owner_id", ownerId),
+      supabase.from("season_activities").select("*").eq("owner_id", ownerId),
+      supabase.from("soil_calibrations").select("*").eq("owner_id", ownerId),
+    ]);
+    return {
+      plots,
+      harvests: (h.data || []) as HarvestRecord[],
+      snapshots: (s.data || []) as SoilSnapshot[],
+      indicators: (i.data || []) as PlotIndicator[],
+      activities: (a.data || []) as SeasonActivity[],
+      calibrations: (c.data || []) as SoilCalibration[],
+    };
+  }
+
   async updateProfileLanguage(userId: string, language: Language): Promise<void> {
     const supabase = this.client();
     await supabase.from("profiles").update({ language }).eq("id", userId);
+  }
+
+  private serviceClient() {
+    const env = getSupabaseEnv();
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (env && serviceKey) {
+      return createServerClient(env.url, serviceKey, {
+        cookies: { getAll: () => [], setAll: () => {} },
+      });
+    }
+    return this.client();
+  }
+
+  async listConsentGrants(ownerId: string, farmerId?: string): Promise<ConsentGrant[]> {
+    const supabase = this.client();
+    let q = supabase
+      .from("consent_grants")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .order("created_at", { ascending: false });
+    if (farmerId) q = q.eq("farmer_id", farmerId);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    return (data || []) as ConsentGrant[];
+  }
+
+  async createConsentGrant(
+    ownerId: string,
+    input: {
+      farmer_id: string;
+      partner_email: string;
+      partner_name: string;
+      partner_kind: ConsentGrant["partner_kind"];
+      scopes: ConsentScope[];
+      consent_language: Language;
+      consent_text: string;
+      expires_at: string;
+    }
+  ): Promise<ConsentGrant> {
+    const supabase = this.client();
+    const now = new Date().toISOString();
+    const { data, error } = await supabase
+      .from("consent_grants")
+      .insert({
+        owner_id: ownerId,
+        farmer_id: input.farmer_id,
+        partner_user_id: null,
+        partner_email: input.partner_email.trim().toLowerCase(),
+        partner_name: input.partner_name,
+        partner_kind: input.partner_kind,
+        scopes: input.scopes,
+        consent_language: input.consent_language,
+        consent_text: input.consent_text,
+        granted_at: now,
+        expires_at: input.expires_at,
+        revoked_at: null,
+      })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ConsentGrant;
+  }
+
+  async revokeConsentGrant(ownerId: string, grantId: string): Promise<ConsentGrant | null> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("consent_grants")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("owner_id", ownerId)
+      .eq("id", grantId)
+      .select()
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as ConsentGrant) || null;
+  }
+
+  async getConsentGrantPublicById(grantId: string) {
+    const supabase = this.serviceClient();
+    const { data: grant } = await supabase
+      .from("consent_grants")
+      .select("*")
+      .eq("id", grantId)
+      .maybeSingle();
+    if (!grant) return null;
+    const g = grant as ConsentGrant;
+    const [{ data: farmer }, { data: plotRows }] = await Promise.all([
+      supabase.from("farmers").select("*").eq("id", g.farmer_id).maybeSingle(),
+      supabase.from("plots").select("*").eq("farmer_id", g.farmer_id).eq("owner_id", g.owner_id),
+    ]);
+    if (!farmer) return null;
+    const plots = ((plotRows || []) as Array<Record<string, unknown>>).map((row) => ({
+      ...(row as unknown as Plot),
+      geometry: row.geometry_geojson as PlotGeometry,
+      area_ha: Number(row.area_ha),
+    }));
+    const plotIds = plots.map((p) => p.id);
+    if (plotIds.length === 0) {
+      return { grant: g, farmer: farmer as Farmer, plots: [], harvests: [], activities: [] };
+    }
+    const [{ data: hRows }, { data: aRows }] = await Promise.all([
+      supabase.from("harvest_records").select("*").in("plot_id", plotIds),
+      supabase.from("season_activities").select("*").in("plot_id", plotIds),
+    ]);
+    return {
+      grant: g,
+      farmer: farmer as Farmer,
+      plots,
+      harvests: (hRows || []) as HarvestRecord[],
+      activities: (aRows || []) as SeasonActivity[],
+    };
+  }
+
+  async listConsentAuditLogs(ownerId: string, grantId?: string): Promise<ConsentAuditLog[]> {
+    const supabase = this.client();
+    let q = supabase
+      .from("consent_audit_logs")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .order("created_at", { ascending: false });
+    if (grantId) q = q.eq("grant_id", grantId);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    return (data || []) as ConsentAuditLog[];
+  }
+
+  async addConsentAuditLog(input: {
+    owner_id: string;
+    grant_id: string;
+    farmer_id: string;
+    actor_id: string | null;
+    actor_email: string;
+    action: ConsentAuditAction;
+    scopes_accessed: ConsentScope[];
+    channel: string;
+    note?: string;
+  }): Promise<ConsentAuditLog> {
+    const supabase = this.serviceClient();
+    const { data, error } = await supabase
+      .from("consent_audit_logs")
+      .insert({
+        owner_id: input.owner_id,
+        grant_id: input.grant_id,
+        farmer_id: input.farmer_id,
+        actor_id: input.actor_id,
+        actor_email: input.actor_email,
+        action: input.action,
+        scopes_accessed: input.scopes_accessed,
+        channel: input.channel,
+        note: input.note || "",
+      })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ConsentAuditLog;
+  }
+
+  async listPartnerGrantedData(partnerUserId: string, partnerEmail: string) {
+    const supabase = this.serviceClient();
+    const nowIso = new Date().toISOString();
+    const { data: grants, error } = await supabase
+      .from("consent_grants")
+      .select("*")
+      .or(`partner_user_id.eq.${partnerUserId},partner_email.eq.${partnerEmail.trim().toLowerCase()}`)
+      .is("revoked_at", null)
+      .gt("expires_at", nowIso);
+    if (error) throw new Error(error.message);
+
+    const out: Array<{
+      grant: ConsentGrant;
+      farmer: Farmer;
+      plots: Plot[];
+      harvests: HarvestRecord[];
+      activities: SeasonActivity[];
+    }> = [];
+    for (const grant of (grants || []) as ConsentGrant[]) {
+      const loaded = await this.getConsentGrantPublicById(grant.id);
+      if (loaded) out.push(loaded);
+    }
+    return out;
   }
 }
 

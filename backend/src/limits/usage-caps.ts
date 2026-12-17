@@ -42,6 +42,10 @@ export function getCapLimits() {
     costPerSpeechEtb: readPositiveNumber(process.env.COST_PER_SPEECH_ETB, 0.5),
     costPerSmsEtb: readPositiveNumber(process.env.COST_PER_SMS_ETB, 1.2),
     costPerIvrMinuteEtb: readPositiveNumber(process.env.COST_PER_IVR_MIN_ETB, 2.5),
+    costPerLlmEtb: readPositiveNumber(process.env.COST_PER_LLM_ETB, 0.3),
+    dailyCostBudgetEtb: readPositiveNumber(process.env.DAILY_COST_BUDGET_ETB, 1000),
+    monthlyCostBudgetEtb: readPositiveNumber(process.env.MONTHLY_COST_BUDGET_ETB, 20000),
+    costAlertThresholdPct: readPositiveNumber(process.env.COST_ALERT_THRESHOLD_PCT, 80),
   };
 }
 
@@ -118,10 +122,16 @@ export function getUsageCapsStatus() {
   const estimatedSpendEtb =
     Math.round(
       (speechBucket.global * limits.costPerSpeechEtb +
+        llmBucket.global * limits.costPerLlmEtb +
         smsBucket.global * limits.costPerSmsEtb +
         ivrBucket.global * limits.costPerIvrMinuteEtb) *
         100
     ) / 100;
+
+  const dailyPct =
+    limits.dailyCostBudgetEtb > 0
+      ? Math.round((estimatedSpendEtb / limits.dailyCostBudgetEtb) * 1000) / 10
+      : 0;
 
   return {
     day,
@@ -132,6 +142,14 @@ export function getUsageCapsStatus() {
       smsGlobalToday: smsBucket.global,
       ivrMinutesGlobalToday: ivrBucket.global,
       estimatedSpendEtb,
+    },
+    costBudgets: {
+      dailyBudgetEtb: limits.dailyCostBudgetEtb,
+      monthlyBudgetEtb: limits.monthlyCostBudgetEtb,
+      dailyUtilizationPct: dailyPct,
+      alertThresholdPct: limits.costAlertThresholdPct,
+      overAlertThreshold: dailyPct >= limits.costAlertThresholdPct,
+      overDailyBudget: limits.dailyCostBudgetEtb > 0 && estimatedSpendEtb > limits.dailyCostBudgetEtb,
     },
   };
 }

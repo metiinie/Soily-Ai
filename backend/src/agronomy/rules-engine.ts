@@ -1,15 +1,18 @@
 import fs from "fs";
 import path from "path";
 import { z } from "zod";
-import { resolveEffectiveLastCrop } from "../analytics/harvest-analytics";
+import { resolveEffectiveLastCrop, sortHarvestsNewestFirst } from "../analytics/harvest-analytics";
 import type {
   CropId,
   HarvestRecord,
   Language,
+  PlanHistorySummary,
   PlanRecommendation,
   Plot,
+  PreviousRuleOutcome,
   RankedCropOption,
   Season,
+  SeasonPlan,
   SoilSnapshot,
 } from "../types";
 
@@ -204,6 +207,22 @@ function interpolate(template: string, vars: Record<string, string | number>): s
   );
 }
 
+function buildOutcomeFromHarvest(plot: Plot, harvest: HarvestRecord): PreviousRuleOutcome {
+  const area = plot.area_ha > 0 ? plot.area_ha : 0.25;
+  const yieldPerHa = Math.round((harvest.yield_quintal / area) * 100) / 100;
+  const revenue = Math.round(harvest.yield_quintal * harvest.price_etb_per_quintal);
+  const netReturn = Math.round(revenue - harvest.total_cost_etb);
+  return {
+    season: harvest.season,
+    year: harvest.year,
+    crop: harvest.crop,
+    yield_quintal: harvest.yield_quintal,
+    yield_q_per_ha: yieldPerHa,
+    net_return_etb: netReturn,
+    summary: `${harvest.year} ${harvest.season} (${harvest.crop}): ${harvest.yield_quintal} q (${yieldPerHa} q/ha), net ${netReturn >= 0 ? "+" : ""}${netReturn} ETB`,
+  };
+}
+
 export function generateSeasonPlan(params: {
   plot: Plot;
   snapshot: SoilSnapshot | null;
@@ -211,6 +230,7 @@ export function generateSeasonPlan(params: {
   year: number;
   language?: Language;
   harvests?: HarvestRecord[];
+  pastPlans?: SeasonPlan[];
   rulesPath?: string;
 }): {
   crop: CropId;
@@ -219,9 +239,31 @@ export function generateSeasonPlan(params: {
   rules_version: string;
   source_system: string;
   validated: boolean;
+  history_summary: PlanHistorySummary;
 } {
   const rulesFile = loadAgronomyRules(params.rulesPath);
-  const { plot, snapshot, season, language = "en", harvests = [] } = params;
+  const { plot, snapshot, season, language = "en", harvests = [], pastPlans = [] } = params;
+
+  const sortedHarvests = sortHarvestsNewestFirst(harvests);
+  const last_season_outcome =
+    sortedHarvests.length > 0 ? buildOutcomeFromHarvest(plot, sortedHarvests[0]) : null;
+
+  const pastRuleOutcomeMap = new Map<string, PreviousRuleOutcome>();
+  const sortedPastPlans = [...pastPlans].sort((a, b) =>
+    a.year !== b.year ? b.year - a.year : a.created_at < b.created_at ? 1 : -1
+  );
+  for (const pastPlan of sortedPastPlans) {
+    const matchingHarvest = sortedHarvests.find(
+      (h) => h.season === pastPlan.season && h.year === pastPlan.year
+    );
+    if (!matchingHarvest) continue;
+    const outcome = buildOutcomeFromHarvest(plot, matchingHarvest);
+    for (const prevRec of pastPlan.recommendations || []) {
+      if (!pastRuleOutcomeMap.has(prevRec.rule_id)) {
+        pastRuleOutcomeMap.set(prevRec.rule_id, outcome);
+      }
+    }
+  }
 
   const phProp = snapshot?.properties.ph;
   const ocProp = snapshot?.properties.organic_carbon;
@@ -342,6 +384,8 @@ export function generateSeasonPlan(params: {
           timing: item.timing,
         }));
 
+        const previous_outcome = pastRuleOutcomeMap.get(r.rule_id) ?? null;
+
         recs.push({
           rule_id: r.rule_id,
           status: r.status,
@@ -351,6 +395,7 @@ export function generateSeasonPlan(params: {
             threshold: r.threshold ?? "",
           }),
           ...(fertilizer_package && fertilizer_package.length > 0 ? { fertilizer_package } : {}),
+          ...(previous_outcome ? { previous_outcome } : {}),
         });
       }
     }
@@ -366,6 +411,7 @@ export function generateSeasonPlan(params: {
 
   ranked.sort((a, b) => b.score - a.score);
   const top = ranked[0];
+  const tried_rules_count = top.recommendations.filter((r) => Boolean(r.previous_outcome)).length;
 
   return {
     crop: top.crop,
@@ -374,5 +420,9 @@ export function generateSeasonPlan(params: {
     rules_version: rulesFile.rules_version,
     source_system: rulesFile.source_system || (rulesFile.validated ? "VALIDATED" : "SAMPLE"),
     validated: Boolean(rulesFile.validated),
+    history_summary: {
+      last_season_outcome,
+      tried_rules_count,
+    },
   };
 }

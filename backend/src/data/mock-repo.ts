@@ -9,10 +9,18 @@ import type {
   ChannelLinkStatus,
   ChannelLog,
   ChannelSession,
+  ConsentAuditAction,
+  ConsentAuditLog,
+  ConsentGrant,
+  ConsentScope,
   Farmer,
   FeedbackScreen,
   HarvestRecord,
   Language,
+  Organization,
+  OrganizationMember,
+  OrgMemberRole,
+  OrgType,
   PhotoCues,
   Plot,
   PlotEvent,
@@ -20,16 +28,26 @@ import type {
   PlotIndicator,
   PlotMedia,
   PlotMessage,
+  PredictionLog,
   Role,
   Season,
   SeasonActivity,
   SeasonPlan,
+  SoilCalibration,
   SoilSnapshot,
   UserProfile,
   WatchAlertType,
 } from "../types";
 import type { DataRepository } from "./repository";
-import { SEED_FARMERS, SEED_PLOTS, SEED_SNAPSHOTS, SEED_USERS } from "./seed-data";
+import {
+  SEED_FARMERS,
+  SEED_HARVESTS,
+  SEED_ORG_MEMBERS,
+  SEED_ORGANIZATIONS,
+  SEED_PLOTS,
+  SEED_SNAPSHOTS,
+  SEED_USERS,
+} from "./seed-data";
 
 export interface StoredUser extends UserProfile {
   passwordHash: string;
@@ -51,6 +69,12 @@ interface LocalDbState {
   channel_links?: ChannelLink[];
   channel_sessions?: ChannelSession[];
   channel_logs?: ChannelLog[];
+  organizations?: Organization[];
+  organization_members?: OrganizationMember[];
+  prediction_logs?: PredictionLog[];
+  soil_calibrations?: SoilCalibration[];
+  consent_grants?: ConsentGrant[];
+  consent_audit_logs?: ConsentAuditLog[];
 }
 
 function getDataPaths() {
@@ -80,7 +104,7 @@ function createInitialDb(): LocalDbState {
     soil_snapshots: [...SEED_SNAPSHOTS],
     season_plans: [],
     messages: [],
-    harvest_records: [],
+    harvest_records: [...SEED_HARVESTS],
     plot_events: [],
     advice_feedback: [],
     season_activities: [],
@@ -88,6 +112,12 @@ function createInitialDb(): LocalDbState {
     channel_links: [],
     channel_sessions: [],
     channel_logs: [],
+    organizations: [...SEED_ORGANIZATIONS],
+    organization_members: [...SEED_ORG_MEMBERS],
+    prediction_logs: [],
+    soil_calibrations: [],
+    consent_grants: [],
+    consent_audit_logs: [],
   };
 }
 
@@ -177,7 +207,13 @@ export class MockDataRepository implements DataRepository {
 
   async createFarmer(
     ownerId: string,
-    input: { name: string; village_or_woreda: string; consent_at: string }
+    input: {
+      name: string;
+      village_or_woreda: string;
+      consent_at: string;
+      org_id?: string | null;
+      org_consent_at?: string | null;
+    }
   ): Promise<Farmer> {
     return mutateDb((db) => {
       const farmer: Farmer = {
@@ -186,6 +222,8 @@ export class MockDataRepository implements DataRepository {
         name: input.name,
         village_or_woreda: input.village_or_woreda,
         consent_at: input.consent_at,
+        org_id: input.org_id ?? null,
+        org_consent_at: input.org_consent_at ?? null,
         created_at: new Date().toISOString(),
       };
       db.farmers.push(farmer);
@@ -299,6 +337,7 @@ export class MockDataRepository implements DataRepository {
       last_crop: string;
       inputs_used: string;
       problems: string;
+      org_id?: string | null;
     }
   ): Promise<Plot> {
     return mutateDb((db) => {
@@ -320,6 +359,7 @@ export class MockDataRepository implements DataRepository {
         last_crop: input.last_crop,
         inputs_used: input.inputs_used,
         problems: input.problems,
+        org_id: input.org_id !== undefined ? input.org_id : farmer.org_id ?? null,
         created_at: new Date().toISOString(),
       };
       db.plots.push(plot);
@@ -341,6 +381,7 @@ export class MockDataRepository implements DataRepository {
       needs_visit_note?: string | null;
       needs_visit_at?: string | null;
       muted_alert_types?: WatchAlertType[];
+      org_id?: string | null;
     }
   ): Promise<Plot | null> {
     return mutateDb((db) => {
@@ -363,6 +404,7 @@ export class MockDataRepository implements DataRepository {
         ...(input.muted_alert_types !== undefined
           ? { muted_alert_types: input.muted_alert_types }
           : {}),
+        ...(input.org_id !== undefined ? { org_id: input.org_id } : {}),
       };
       db.plots[idx] = updated;
       return updated;
@@ -501,6 +543,13 @@ export class MockDataRepository implements DataRepository {
       .filter((p) => p.owner_id === ownerId && p.plot_id === plotId)
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
     return matches[0] || null;
+  }
+
+  async listPlans(ownerId: string, plotId: string): Promise<SeasonPlan[]> {
+    const db = await readDb();
+    return db.season_plans
+      .filter((p) => p.owner_id === ownerId && p.plot_id === plotId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
 
   async savePlan(
@@ -914,6 +963,414 @@ export class MockDataRepository implements DataRepository {
       .filter((l) => l.owner_id === ownerId)
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, limit);
+  }
+
+  async listOrganizations(
+    userId: string
+  ): Promise<Array<Organization & { my_role: OrgMemberRole }>> {
+    const db = await readDb();
+    const orgs = db.organizations || [];
+    const members = db.organization_members || [];
+    const result: Array<Organization & { my_role: OrgMemberRole }> = [];
+    for (const m of members) {
+      if (m.user_id !== userId) continue;
+      const org = orgs.find((o) => o.id === m.org_id);
+      if (org) result.push({ ...org, my_role: m.role });
+    }
+    return result;
+  }
+
+  async createOrganization(
+    userId: string,
+    input: { name: string; org_type: OrgType; region_or_woreda: string }
+  ): Promise<Organization> {
+    return mutateDb((db) => {
+      if (!db.organizations) db.organizations = [];
+      if (!db.organization_members) db.organization_members = [];
+      const user = db.users.find((u) => u.id === userId);
+      const now = new Date().toISOString();
+      const org: Organization = {
+        id: crypto.randomUUID(),
+        name: input.name,
+        org_type: input.org_type,
+        region_or_woreda: input.region_or_woreda,
+        created_by: userId,
+        created_at: now,
+      };
+      db.organizations.push(org);
+      db.organization_members.push({
+        id: crypto.randomUUID(),
+        org_id: org.id,
+        user_id: userId,
+        user_email: user?.email,
+        user_name: user?.full_name,
+        role: "admin",
+        created_at: now,
+      });
+      return org;
+    });
+  }
+
+  async getOrgMembership(userId: string, orgId: string): Promise<OrganizationMember | null> {
+    const db = await readDb();
+    return (
+      (db.organization_members || []).find(
+        (m) => m.org_id === orgId && m.user_id === userId
+      ) || null
+    );
+  }
+
+  async listOrgMembers(userId: string, orgId: string): Promise<OrganizationMember[]> {
+    const db = await readDb();
+    const caller = (db.organization_members || []).find(
+      (m) => m.org_id === orgId && m.user_id === userId
+    );
+    if (!caller) return [];
+    const all = (db.organization_members || []).filter((m) => m.org_id === orgId);
+    // Members only see their own membership row; admins & agents see org roster
+    if (caller.role === "member") {
+      return all.filter((m) => m.user_id === userId);
+    }
+    return all;
+  }
+
+  async addOrgMemberByEmail(
+    adminUserId: string,
+    orgId: string,
+    email: string,
+    role: OrgMemberRole
+  ): Promise<OrganizationMember> {
+    return mutateDb((db) => {
+      const caller = (db.organization_members || []).find(
+        (m) => m.org_id === orgId && m.user_id === adminUserId
+      );
+      if (!caller || caller.role !== "admin") {
+        throw new Error("Only organization admins can manage members");
+      }
+      const targetUser = db.users.find(
+        (u) => u.email.toLowerCase() === email.trim().toLowerCase()
+      );
+      if (!targetUser) {
+        throw new Error("User account with this email was not found");
+      }
+      if (!db.organization_members) db.organization_members = [];
+      const existingIdx = db.organization_members.findIndex(
+        (m) => m.org_id === orgId && m.user_id === targetUser.id
+      );
+      const record: OrganizationMember = {
+        id:
+          existingIdx >= 0
+            ? db.organization_members[existingIdx].id
+            : crypto.randomUUID(),
+        org_id: orgId,
+        user_id: targetUser.id,
+        user_email: targetUser.email,
+        user_name: targetUser.full_name,
+        role,
+        created_at:
+          existingIdx >= 0
+            ? db.organization_members[existingIdx].created_at
+            : new Date().toISOString(),
+      };
+      if (existingIdx >= 0) db.organization_members[existingIdx] = record;
+      else db.organization_members.push(record);
+      return record;
+    });
+  }
+
+  async getOrgScopedData(userId: string, orgId: string) {
+    const db = await readDb();
+    const org = (db.organizations || []).find((o) => o.id === orgId);
+    const membership = (db.organization_members || []).find(
+      (m) => m.org_id === orgId && m.user_id === userId
+    );
+    if (!org || !membership) return null;
+
+    const farmerMap = new Map(db.farmers.map((f) => [f.id, f]));
+
+    // Visibility follows consent and RLS:
+    // - member sees ONLY their own data (owner_id === userId)
+    // - admin/agent sees org plots where farmer gave org consent (org_consent_at) OR own plots
+    const visiblePlots = db.plots.filter((p) => {
+      if (p.org_id !== orgId) return false;
+      if (membership.role === "member") {
+        return p.owner_id === userId;
+      }
+      if (p.owner_id === userId) return true;
+      const farmer = farmerMap.get(p.farmer_id);
+      return Boolean(farmer && farmer.org_consent_at);
+    });
+
+    const plotIds = new Set(visiblePlots.map((p) => p.id));
+    const farmerIds = new Set(visiblePlots.map((p) => p.farmer_id));
+    const visibleFarmers = db.farmers.filter((f) => farmerIds.has(f.id));
+    const visibleHarvests = db.harvest_records.filter((h) => plotIds.has(h.plot_id));
+
+    return {
+      organization: org,
+      myRole: membership.role,
+      plots: visiblePlots,
+      harvests: visibleHarvests,
+      farmers: visibleFarmers,
+    };
+  }
+
+  async getFarmerScopedData(userId: string, farmerId: string) {
+    const db = await readDb();
+    const farmer = db.farmers.find((f) => f.id === farmerId);
+    if (!farmer) return null;
+
+    let allowed = farmer.owner_id === userId;
+    if (!allowed && farmer.org_id && farmer.org_consent_at) {
+      const m = (db.organization_members || []).find(
+        (x) => x.org_id === farmer.org_id && x.user_id === userId
+      );
+      if (m && (m.role === "admin" || m.role === "agent")) {
+        allowed = true;
+      }
+    }
+    if (!allowed) return null;
+
+    const plots = db.plots.filter((p) => p.farmer_id === farmerId);
+    const plotIds = new Set(plots.map((p) => p.id));
+    const harvests = db.harvest_records.filter((h) => plotIds.has(h.plot_id));
+    return { farmer, plots, harvests };
+  }
+
+  async listPredictionLogs(ownerId: string, plotId: string): Promise<PredictionLog[]> {
+    const db = await readDb();
+    return (db.prediction_logs || [])
+      .filter((p) => p.owner_id === ownerId && p.plot_id === plotId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  async addPredictionLog(
+    ownerId: string,
+    input: Omit<PredictionLog, "id" | "owner_id" | "created_at">
+  ): Promise<PredictionLog> {
+    return mutateDb((db) => {
+      if (!db.prediction_logs) db.prediction_logs = [];
+      const record: PredictionLog = {
+        ...input,
+        id: crypto.randomUUID(),
+        owner_id: ownerId,
+        created_at: new Date().toISOString(),
+      };
+      db.prediction_logs.push(record);
+      return record;
+    });
+  }
+
+  async linkPredictionToHarvest(
+    ownerId: string,
+    plotId: string,
+    season: Season,
+    year: number,
+    harvestId: string,
+    actualYieldQ: number
+  ): Promise<void> {
+    await mutateDb((db) => {
+      if (!db.prediction_logs) return;
+      for (const p of db.prediction_logs) {
+        if (
+          p.owner_id === ownerId &&
+          p.plot_id === plotId &&
+          p.season === season &&
+          p.year === year &&
+          !p.actual_harvest_id
+        ) {
+          p.actual_harvest_id = harvestId;
+          p.actual_yield_q = actualYieldQ;
+        }
+      }
+    });
+  }
+
+  async listSoilCalibrations(ownerId: string, plotId: string): Promise<SoilCalibration[]> {
+    const db = await readDb();
+    return (db.soil_calibrations || [])
+      .filter((c) => c.owner_id === ownerId && c.plot_id === plotId)
+      .sort((a, b) => b.measured_at.localeCompare(a.measured_at));
+  }
+
+  async addSoilCalibration(
+    ownerId: string,
+    input: Omit<SoilCalibration, "id" | "owner_id" | "created_at">
+  ): Promise<SoilCalibration> {
+    return mutateDb((db) => {
+      const plot = db.plots.find((p) => p.id === input.plot_id && p.owner_id === ownerId);
+      if (!plot) throw new Error("Plot not found");
+      if (!db.soil_calibrations) db.soil_calibrations = [];
+      const record: SoilCalibration = {
+        ...input,
+        id: crypto.randomUUID(),
+        owner_id: ownerId,
+        created_at: new Date().toISOString(),
+      };
+      db.soil_calibrations.push(record);
+      return record;
+    });
+  }
+
+  async listLearningDataset(ownerId: string) {
+    const db = await readDb();
+    const plots = db.plots.filter((p) => p.owner_id === ownerId);
+    const plotIds = new Set(plots.map((p) => p.id));
+    return {
+      plots,
+      harvests: db.harvest_records.filter((h) => plotIds.has(h.plot_id)),
+      snapshots: db.soil_snapshots.filter((s) => plotIds.has(s.plot_id)),
+      indicators: (db.plot_indicators || []).filter((i) => plotIds.has(i.plot_id)),
+      activities: (db.season_activities || []).filter((a) => plotIds.has(a.plot_id)),
+      calibrations: (db.soil_calibrations || []).filter((c) => plotIds.has(c.plot_id)),
+    };
+  }
+
+  async listConsentGrants(ownerId: string, farmerId?: string): Promise<ConsentGrant[]> {
+    const db = await readDb();
+    const farmerNames = new Map(db.farmers.map((f) => [f.id, f.name]));
+    return (db.consent_grants || [])
+      .filter((g) => g.owner_id === ownerId && (!farmerId || g.farmer_id === farmerId))
+      .map((g) => ({ ...g, farmer_name: farmerNames.get(g.farmer_id) }))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  async createConsentGrant(
+    ownerId: string,
+    input: {
+      farmer_id: string;
+      partner_email: string;
+      partner_name: string;
+      partner_kind: ConsentGrant["partner_kind"];
+      scopes: ConsentScope[];
+      consent_language: Language;
+      consent_text: string;
+      expires_at: string;
+    }
+  ): Promise<ConsentGrant> {
+    return mutateDb((db) => {
+      const farmer = db.farmers.find((f) => f.id === input.farmer_id && f.owner_id === ownerId);
+      if (!farmer) throw new Error("Farmer not found");
+      if (!db.consent_grants) db.consent_grants = [];
+      const partnerUser = db.users.find(
+        (u) => u.email.toLowerCase() === input.partner_email.trim().toLowerCase() && u.role === "partner"
+      );
+      const now = new Date().toISOString();
+      const grant: ConsentGrant = {
+        id: crypto.randomUUID(),
+        owner_id: ownerId,
+        farmer_id: farmer.id,
+        farmer_name: farmer.name,
+        partner_user_id: partnerUser?.id ?? null,
+        partner_email: input.partner_email.trim().toLowerCase(),
+        partner_name: input.partner_name,
+        partner_kind: input.partner_kind,
+        scopes: input.scopes,
+        consent_language: input.consent_language,
+        consent_text: input.consent_text,
+        granted_at: now,
+        expires_at: input.expires_at,
+        revoked_at: null,
+        created_at: now,
+      };
+      db.consent_grants.push(grant);
+      return grant;
+    });
+  }
+
+  async revokeConsentGrant(ownerId: string, grantId: string): Promise<ConsentGrant | null> {
+    return mutateDb((db) => {
+      const grant = (db.consent_grants || []).find(
+        (g) => g.id === grantId && g.owner_id === ownerId
+      );
+      if (!grant) return null;
+      if (!grant.revoked_at) {
+        grant.revoked_at = new Date().toISOString();
+      }
+      return { ...grant };
+    });
+  }
+
+  async getConsentGrantPublicById(grantId: string) {
+    const db = await readDb();
+    const grant = (db.consent_grants || []).find((g) => g.id === grantId);
+    if (!grant) return null;
+    const farmer = db.farmers.find((f) => f.id === grant.farmer_id);
+    if (!farmer) return null;
+    const plots = db.plots.filter((p) => p.farmer_id === farmer.id && p.owner_id === grant.owner_id);
+    const plotIds = new Set(plots.map((p) => p.id));
+    const harvests = db.harvest_records.filter((h) => plotIds.has(h.plot_id));
+    const activities = (db.season_activities || []).filter((a) => plotIds.has(a.plot_id));
+    return { grant, farmer, plots, harvests, activities };
+  }
+
+  async listConsentAuditLogs(ownerId: string, grantId?: string): Promise<ConsentAuditLog[]> {
+    const db = await readDb();
+    return (db.consent_audit_logs || [])
+      .filter((a) => a.owner_id === ownerId && (!grantId || a.grant_id === grantId))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  async addConsentAuditLog(input: {
+    owner_id: string;
+    grant_id: string;
+    farmer_id: string;
+    actor_id: string | null;
+    actor_email: string;
+    action: ConsentAuditAction;
+    scopes_accessed: ConsentScope[];
+    channel: string;
+    note?: string;
+  }): Promise<ConsentAuditLog> {
+    return mutateDb((db) => {
+      if (!db.consent_audit_logs) db.consent_audit_logs = [];
+      const entry: ConsentAuditLog = {
+        id: crypto.randomUUID(),
+        owner_id: input.owner_id,
+        grant_id: input.grant_id,
+        farmer_id: input.farmer_id,
+        actor_id: input.actor_id,
+        actor_email: input.actor_email,
+        action: input.action,
+        scopes_accessed: input.scopes_accessed,
+        channel: input.channel,
+        note: input.note || "",
+        created_at: new Date().toISOString(),
+      };
+      db.consent_audit_logs.push(entry);
+      return entry;
+    });
+  }
+
+  async listPartnerGrantedData(partnerUserId: string, partnerEmail: string) {
+    const db = await readDb();
+    const nowMs = Date.now();
+    const emailLower = partnerEmail.trim().toLowerCase();
+    const activeGrants = (db.consent_grants || []).filter(
+      (g) =>
+        (g.partner_user_id === partnerUserId || g.partner_email.toLowerCase() === emailLower) &&
+        !g.revoked_at &&
+        new Date(g.expires_at).getTime() > nowMs
+    );
+
+    const out: Array<{
+      grant: ConsentGrant;
+      farmer: Farmer;
+      plots: Plot[];
+      harvests: HarvestRecord[];
+      activities: SeasonActivity[];
+    }> = [];
+
+    for (const grant of activeGrants) {
+      const farmer = db.farmers.find((f) => f.id === grant.farmer_id);
+      if (!farmer) continue;
+      const plots = db.plots.filter((p) => p.farmer_id === farmer.id && p.owner_id === grant.owner_id);
+      const plotIds = new Set(plots.map((p) => p.id));
+      const harvests = db.harvest_records.filter((h) => plotIds.has(h.plot_id));
+      const activities = (db.season_activities || []).filter((a) => plotIds.has(a.plot_id));
+      out.push({ grant, farmer, plots, harvests, activities });
+    }
+    return out;
   }
 
   async updateProfileLanguage(userId: string, language: Language): Promise<void> {

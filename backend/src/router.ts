@@ -1,14 +1,44 @@
+import fs from "fs";
+import path from "path";
 import { z } from "zod";
 import { getRulesMetadata, generateSeasonPlan } from "./agronomy/rules-engine";
 import { summarizePlotHarvests } from "./analytics/harvest-analytics";
+import {
+  buildSeasonOverSeasonComparison,
+  computeOrgDashboard,
+} from "./analytics/org-analytics";
+import {
+  buildFarmerReportCsv,
+  buildFarmerReportPdf,
+  buildOrgReportCsv,
+  buildOrgReportPdf,
+} from "./reports/season-report";
 import { getCurrentUser, signInUser, signOutUser, signUpUser } from "./auth/session";
 import { createChannelAdapter, normalizeEthiopianPhone } from "./channels";
 import { handleChannelInbound } from "./channels/channel-service";
 import { TelegramBotAdapter } from "./channels/telegram";
 import { getRepository, isSupabaseConfigured } from "./data";
 import { calculatePolygonAreaHa, getGeometryCentroid } from "./geo";
+import { createLanguageSchema, isSupportedLanguage, loadLanguagesRegistry } from "./i18n/languages";
+import { evaluateYieldModels, selectActiveYieldEstimate } from "./learning/eval-harness";
+import { getModelSwitchMode, setModelSwitchMode } from "./learning/model-registry";
+import { estimateFarmerProfit } from "./learning/profit-model";
+import { buildSoilCalibrationRecord } from "./learning/soil-calibration";
 import { checkAndConsumeQuota, getCapLimits, getUsageCapsStatus } from "./limits/usage-caps";
+import {
+  createAgronomyGuidanceAdapter,
+  createPartnerChannelIntegrationAdapter,
+} from "./integrations";
 import { captureError } from "./monitoring/error-tracker";
+import { getOpsDashboardSnapshot, logStructured } from "./monitoring/telemetry";
+import { checkRateLimit, getRateLimiterStats } from "./security/rate-limiter";
+import {
+  buildFarmerProductionRecordPdf,
+  buildVerifiedProductionRecord,
+  signShareLinkToken,
+  verifyProductionRecordSignature,
+  verifyShareLinkToken,
+} from "./sharing/production-record";
 import {
   createLlmProvider,
   createSoilProvider,
@@ -17,21 +47,29 @@ import {
 } from "./providers";
 import { sanitizePhotoCues } from "./providers/vision/types";
 import {
+  AddOrgMemberSchema,
   AdviceFeedbackCreateSchema,
   ChannelInboundSchema,
+  ConsentScopeSchema,
   CreateChannelLinkSchema,
+  CreateConsentGrantSchema,
   CreateFarmerSchema,
+  CreateOrgSchema,
   CreatePlotEventSchema,
   CreatePlotSchema,
   CreateSeasonActivitySchema,
   HarvestCreateSchema,
+  ModelSwitchSchema,
   PhotoCuesSchema,
+  SoilCalibrationCreateSchema,
   UpdateFarmerSchema,
   UpdatePlotSchema,
   WatchPreferencesSchema,
   type ChannelKind,
+  type ConsentScope,
   type Language,
   type PhotoCues,
+  type Season,
 } from "./types";
 import { getThisWeekSummary } from "./watch/calendar-engine";
 import { replayWeekForPlot, runDailyWatchForPlot } from "./watch/watch-engine";
@@ -39,9 +77,17 @@ import { replayWeekForPlot, runDailyWatchForPlot } from "./watch/watch-engine";
 function jsonRes(
   data: unknown,
   status = 200,
-  setCookies: string[] = []
+  setCookies: string[] = [],
+  extraHeaders: Record<string, string> = {}
 ): Response {
-  const headers = new Headers({ "Content-Type": "application/json" });
+  const headers = new Headers({
+    "Content-Type": "application/json",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Cache-Control": "no-store",
+    ...extraHeaders,
+  });
   for (const c of setCookies) headers.append("Set-Cookie", c);
   return new Response(JSON.stringify(data), { status, headers });
 }
@@ -54,29 +100,29 @@ const LoginSchema = z.object({
 const SignUpSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
-  role: z.enum(["farmer", "agent"]).default("farmer"),
-  language: z.enum(["en", "am", "om"]).default("en"),
+  role: z.enum(["farmer", "agent", "partner"]).default("farmer"),
+  language: createLanguageSchema().default("en"),
   full_name: z.string().max(120).optional(),
 });
 
-const LangSchema = z.object({ language: z.enum(["en", "am", "om"]) });
+const LangSchema = z.object({ language: createLanguageSchema() });
 
 const PlanReqSchema = z.object({
   season: z.enum(["Meher", "Belg"]).default("Meher"),
   year: z.number().int().min(2024).max(2035).default(new Date().getFullYear()),
-  language: z.enum(["en", "am", "om"]).default("en"),
+  language: createLanguageSchema().default("en"),
 });
 
 const ExplainSchema = z.object({
   question: z.string().trim().min(1).max(500),
-  language: z.enum(["en", "am", "om"]).default("en"),
+  language: createLanguageSchema().default("en"),
   withAudio: z.boolean().default(true),
   alertId: z.string().max(120).nullable().optional(),
 });
 
 const TtsSchema = z.object({
   text: z.string().trim().min(1).max(800),
-  language: z.enum(["en", "am", "om"]).default("en"),
+  language: createLanguageSchema().default("en"),
 });
 
 const ClientErrorSchema = z.object({
@@ -91,6 +137,33 @@ export async function handleApiRequest(req: Request): Promise<Response> {
   const method = req.method.toUpperCase();
   const cookieHeader = req.headers.get("cookie") || "";
   const setCookies: string[] = [];
+
+  if (pathname !== "/health" && process.env.RATE_LIMIT_DISABLED !== "true") {
+    const clientIp =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("x-test-client") ||
+      "local";
+    const isSensitive =
+      pathname.startsWith("/api/auth/") || pathname.startsWith("/api/share/");
+    const rate = checkRateLimit({
+      key: `${clientIp}:${isSensitive ? "sensitive" : "general"}`,
+      isSensitiveAuthOrShare: isSensitive,
+    });
+    if (!rate.allowed) {
+      logStructured("warn", "security.rate_limited", {
+        pathname,
+        method,
+        clientIp,
+        limit: rate.limit,
+      });
+      return jsonRes(
+        { error: "Too many requests. Please slow down and retry shortly.", retryAfterSec: rate.retryAfterSec },
+        429,
+        setCookies,
+        { "Retry-After": String(rate.retryAfterSec) }
+      );
+    }
+  }
 
   if (pathname === "/health" && method === "GET") {
     const rulesMeta = getRulesMetadata();
@@ -109,6 +182,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
   if (pathname === "/api/config" && method === "GET") {
     const speech = createSpeechProvider();
     const rulesMeta = getRulesMetadata();
+    const langReg = loadLanguagesRegistry();
     return jsonRes({
       env: process.env.SOILY_ENV || process.env.NODE_ENV || "development",
       speechEnabled: speech.isConfigured(),
@@ -118,7 +192,28 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       rulesVersion: rulesMeta.rules_version,
       rulesSourceSystem: rulesMeta.source_system,
       usageCaps: getUsageCapsStatus().limits,
+      supportedLanguages: langReg.languages,
+      defaultLanguage: langReg.defaultLanguage,
     });
+  }
+
+  const i18nMatch = pathname.match(/^\/api\/i18n\/([a-z]{2,10})$/);
+  if (i18nMatch && method === "GET") {
+    const code = i18nMatch[1];
+    if (!isSupportedLanguage(code)) {
+      return jsonRes({ error: "Language not configured in config/languages.json" }, 404);
+    }
+    const candidates = [
+      path.resolve(process.cwd(), "frontend", "src", "i18n", `${code}.json`),
+      path.resolve(process.cwd(), "..", "frontend", "src", "i18n", `${code}.json`),
+    ];
+    for (const c of candidates) {
+      if (fs.existsSync(c)) {
+        const dictionary = JSON.parse(fs.readFileSync(c, "utf-8")) as Record<string, unknown>;
+        return jsonRes({ code, dictionary }, 200);
+      }
+    }
+    return jsonRes({ error: "Translation JSON file not found" }, 404);
   }
 
   if (pathname === "/api/client-errors" && method === "POST") {
@@ -130,6 +225,73 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       meta: parsed.data.stack ? { stack: parsed.data.stack } : undefined,
     });
     return jsonRes({ ok: true }, 202);
+  }
+
+  // Expiring consent-based share verification endpoint (signed HMAC link + active grant check)
+  const shareMatch = pathname.match(/^\/api\/share\/([^/]+)(?:\/(pdf))?$/);
+  if (shareMatch && method === "GET") {
+    const token = decodeURIComponent(shareMatch[1]);
+    const sub = shareMatch[2];
+    const decoded = verifyShareLinkToken(token);
+    if (!decoded || new Date(decoded.expiresAt).getTime() <= Date.now()) {
+      return jsonRes({ error: "Share link is invalid or expired" }, 410);
+    }
+    const publicRepo = getRepository("", []);
+    const found = await publicRepo.getConsentGrantPublicById(decoded.grantId);
+    if (!found) {
+      return jsonRes({ error: "Shared record not found" }, 404);
+    }
+    if (found.grant.revoked_at) {
+      return jsonRes({ error: "Access was revoked by the farmer", revoked: true }, 403);
+    }
+    if (new Date(found.grant.expires_at).getTime() <= Date.now()) {
+      return jsonRes({ error: "Consent grant has expired", expired: true }, 410);
+    }
+
+    const record = buildVerifiedProductionRecord({
+      farmer: found.farmer,
+      plots: found.plots,
+      harvests: found.harvests,
+      activities: found.activities,
+      scopes: found.grant.scopes,
+      grant: found.grant,
+    });
+
+    await publicRepo.addConsentAuditLog({
+      owner_id: found.grant.owner_id,
+      grant_id: found.grant.id,
+      farmer_id: found.farmer.id,
+      actor_id: null,
+      actor_email: found.grant.partner_email,
+      action: sub === "pdf" ? "pdf_download" : "link_access",
+      scopes_accessed: found.grant.scopes,
+      channel: sub === "pdf" ? "pdf" : "share_link",
+      note: sub === "pdf" ? "Expiring link signed PDF downloaded" : "Expiring link viewed",
+    });
+
+    if (sub === "pdf") {
+      const pdf = buildFarmerProductionRecordPdf(record);
+      return new Response(new Uint8Array(pdf), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="soily-verified-${found.farmer.id.slice(0, 8)}.pdf"`,
+        },
+      });
+    }
+
+    return jsonRes(
+      {
+        verified: verifyProductionRecordSignature(record),
+        partner_name: found.grant.partner_name,
+        partner_kind: found.grant.partner_kind,
+        granted_at: found.grant.granted_at,
+        expires_at: found.grant.expires_at,
+        consent_language: found.grant.consent_language,
+        record,
+      },
+      200
+    );
   }
 
   // Channel webhook endpoint (Telegram / SMS / IVR inbound)
@@ -270,6 +432,270 @@ export async function handleApiRequest(req: Request): Promise<Response> {
   }
   const repo = getRepository(cookieHeader, setCookies);
 
+  if (pathname === "/api/integrations/status" && method === "GET") {
+    const agronomyAdapter = createAgronomyGuidanceAdapter();
+    const partnerChannelAdapter = createPartnerChannelIntegrationAdapter();
+    return jsonRes(
+      {
+        adapters: [agronomyAdapter.descriptor, partnerChannelAdapter.descriptor],
+      },
+      200,
+      setCookies
+    );
+  }
+
+  if (pathname === "/api/ops/status" && method === "GET") {
+    if (user.role === "partner") {
+      return jsonRes({ error: "Partner accounts cannot access internal ops status" }, 403, setCookies);
+    }
+    const langReg = loadLanguagesRegistry();
+    return jsonRes(
+      {
+        ...getOpsDashboardSnapshot(),
+        rateLimiter: getRateLimiterStats(),
+        supportedLanguages: langReg.languages,
+      },
+      200,
+      setCookies
+    );
+  }
+
+  // Read-only partner endpoints (accessible by role=partner, strictly scoped to active non-revoked grants)
+  if (pathname === "/api/partner/records" && method === "GET") {
+    if (user.role !== "partner") {
+      return jsonRes({ error: "Partner account required" }, 403, setCookies);
+    }
+    const granted = await repo.listPartnerGrantedData(user.id, user.email);
+    const records = await Promise.all(
+      granted.map(async (item) => {
+        const record = buildVerifiedProductionRecord({
+          farmer: item.farmer,
+          plots: item.plots,
+          harvests: item.harvests,
+          activities: item.activities,
+          scopes: item.grant.scopes,
+          grant: item.grant,
+        });
+        await repo.addConsentAuditLog({
+          owner_id: item.grant.owner_id,
+          grant_id: item.grant.id,
+          farmer_id: item.farmer.id,
+          actor_id: user.id,
+          actor_email: user.email,
+          action: "view",
+          scopes_accessed: item.grant.scopes,
+          channel: "partner_portal",
+          note: "Read-only partner record view",
+        });
+        return {
+          grant_id: item.grant.id,
+          partner_name: item.grant.partner_name,
+          partner_kind: item.grant.partner_kind,
+          granted_at: item.grant.granted_at,
+          expires_at: item.grant.expires_at,
+          consent_language: item.grant.consent_language,
+          scopes: item.grant.scopes,
+          verified: verifyProductionRecordSignature(record),
+          record,
+        };
+      })
+    );
+    return jsonRes({ records, count: records.length }, 200, setCookies);
+  }
+
+  const partnerPdfMatch = pathname.match(/^\/api\/partner\/records\/([^/]+)\/pdf$/);
+  if (partnerPdfMatch && method === "GET") {
+    if (user.role !== "partner") {
+      return jsonRes({ error: "Partner account required" }, 403, setCookies);
+    }
+    const grantId = decodeURIComponent(partnerPdfMatch[1]);
+    const granted = await repo.listPartnerGrantedData(user.id, user.email);
+    const item = granted.find((g) => g.grant.id === grantId);
+    if (!item) {
+      return jsonRes(
+        { error: "Grant not found, expired, or revoked by the farmer" },
+        403,
+        setCookies
+      );
+    }
+    const record = buildVerifiedProductionRecord({
+      farmer: item.farmer,
+      plots: item.plots,
+      harvests: item.harvests,
+      activities: item.activities,
+      scopes: item.grant.scopes,
+      grant: item.grant,
+    });
+    await repo.addConsentAuditLog({
+      owner_id: item.grant.owner_id,
+      grant_id: item.grant.id,
+      farmer_id: item.farmer.id,
+      actor_id: user.id,
+      actor_email: user.email,
+      action: "pdf_download",
+      scopes_accessed: item.grant.scopes,
+      channel: "pdf",
+      note: "Partner downloaded signed PDF",
+    });
+    const pdf = buildFarmerProductionRecordPdf(record);
+    const headers = new Headers({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="soily-partner-${grantId.slice(0, 8)}.pdf"`,
+    });
+    for (const c of setCookies) headers.append("Set-Cookie", c);
+    return new Response(new Uint8Array(pdf), { status: 200, headers });
+  }
+
+  // Enforce strict read-only partner account isolation: partners cannot access farmer/agent/write routes
+  if (user.role === "partner") {
+    return jsonRes(
+      { error: "Read-only partner account: access is strictly limited to granted records" },
+      403,
+      setCookies
+    );
+  }
+
+  if (pathname === "/api/consent-grants") {
+    if (method === "GET") {
+      const farmerId = url.searchParams.get("farmer_id") || undefined;
+      const [grants, audit_logs, farmers] = await Promise.all([
+        repo.listConsentGrants(user.id, farmerId),
+        repo.listConsentAuditLogs(user.id),
+        repo.listFarmers(user.id),
+      ]);
+      const enriched = grants.map((g) => ({
+        ...g,
+        share_token: signShareLinkToken({ grantId: g.id, expiresAt: g.expires_at }),
+      }));
+      return jsonRes({ grants: enriched, audit_logs, farmers }, 200, setCookies);
+    }
+    if (method === "POST") {
+      const parsed = CreateConsentGrantSchema.safeParse(await req.json().catch(() => ({})));
+      if (!parsed.success) {
+        return jsonRes(
+          { error: parsed.error.issues[0]?.message || "Invalid consent grant" },
+          400,
+          setCookies
+        );
+      }
+      const expiresAt = new Date(
+        Date.now() + parsed.data.duration_days * 24 * 60 * 60 * 1000
+      ).toISOString();
+      try {
+        const grant = await repo.createConsentGrant(user.id, {
+          farmer_id: parsed.data.farmer_id,
+          partner_email: parsed.data.partner_email,
+          partner_name: parsed.data.partner_name,
+          partner_kind: parsed.data.partner_kind,
+          scopes: parsed.data.scopes,
+          consent_language: parsed.data.consent_language,
+          consent_text: parsed.data.consent_text,
+          expires_at: expiresAt,
+        });
+        await repo.addConsentAuditLog({
+          owner_id: user.id,
+          grant_id: grant.id,
+          farmer_id: grant.farmer_id,
+          actor_id: user.id,
+          actor_email: user.email,
+          action: "grant",
+          scopes_accessed: grant.scopes,
+          channel: "app",
+          note: `Granted to ${grant.partner_name} (${grant.partner_email}) until ${expiresAt.slice(0, 10)}`,
+        });
+        const share_token = signShareLinkToken({ grantId: grant.id, expiresAt: grant.expires_at });
+        const channelAdapter = createPartnerChannelIntegrationAdapter();
+        let partner_notice = null;
+        if (channelAdapter.descriptor.configured) {
+          partner_notice = await channelAdapter.sendPartnerNotice({
+            grantId: grant.id,
+            farmerId: grant.farmer_id,
+            partnerEmail: grant.partner_email,
+            summaryText: `Consent granted for ${grant.scopes.join(", ")}`,
+          });
+        }
+        return jsonRes(
+          {
+            grant: { ...grant, share_token },
+            share_token,
+            share_path: `/share/${encodeURIComponent(share_token)}`,
+            partner_notice,
+          },
+          201,
+          setCookies
+        );
+      } catch (err) {
+        return jsonRes(
+          { error: err instanceof Error ? err.message : "Could not create grant" },
+          404,
+          setCookies
+        );
+      }
+    }
+  }
+
+  const revokeGrantMatch = pathname.match(/^\/api\/consent-grants\/([^/]+)\/revoke$/);
+  if (revokeGrantMatch && method === "POST") {
+    const grantId = decodeURIComponent(revokeGrantMatch[1]);
+    const grant = await repo.revokeConsentGrant(user.id, grantId);
+    if (!grant) return jsonRes({ error: "Consent grant not found" }, 404, setCookies);
+    await repo.addConsentAuditLog({
+      owner_id: user.id,
+      grant_id: grant.id,
+      farmer_id: grant.farmer_id,
+      actor_id: user.id,
+      actor_email: user.email,
+      action: "revoke",
+      scopes_accessed: grant.scopes,
+      channel: "app",
+      note: `Revoked access for ${grant.partner_name} (${grant.partner_email})`,
+    });
+    return jsonRes({ grant }, 200, setCookies);
+  }
+
+  const farmerProdMatch = pathname.match(
+    /^\/api\/farmers\/([^/]+)\/production-record(?:\.(pdf))?$/
+  );
+  if (farmerProdMatch && method === "GET") {
+    const farmerId = decodeURIComponent(farmerProdMatch[1]);
+    const isPdf = farmerProdMatch[2] === "pdf";
+    const scoped = await repo.getFarmerScopedData(user.id, farmerId);
+    if (!scoped) return jsonRes({ error: "Farmer not found" }, 404, setCookies);
+    const activityLists = await Promise.all(
+      scoped.plots.map((p) => repo.listActivities(user.id, p.id))
+    );
+    const allActivities = activityLists.flat();
+    const rawScopes = (url.searchParams.get("scopes") || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s): s is ConsentScope => ConsentScopeSchema.safeParse(s).success);
+    const scopes: ConsentScope[] =
+      rawScopes.length > 0
+        ? rawScopes
+        : ["plots_boundaries", "seasons_crops", "yields", "inputs", "harvest_financials"];
+    const record = buildVerifiedProductionRecord({
+      farmer: scoped.farmer,
+      plots: scoped.plots,
+      harvests: scoped.harvests,
+      activities: allActivities,
+      scopes,
+    });
+    if (isPdf) {
+      const pdf = buildFarmerProductionRecordPdf(record);
+      const headers = new Headers({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="soily-record-${farmerId.slice(0, 8)}.pdf"`,
+      });
+      for (const c of setCookies) headers.append("Set-Cookie", c);
+      return new Response(new Uint8Array(pdf), { status: 200, headers });
+    }
+    return jsonRes(
+      { verified: verifyProductionRecordSignature(record), record },
+      200,
+      setCookies
+    );
+  }
+
   if (pathname === "/api/admin/spend" && method === "GET") {
     const caps = getUsageCapsStatus();
     const recentLogs = await repo.listChannelLogs(user.id, 40);
@@ -281,6 +707,38 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       200,
       setCookies
     );
+  }
+
+  if (pathname === "/api/learning/evaluation") {
+    if (method === "GET") {
+      const dataset = await repo.listLearningDataset(user.id);
+      const summary = evaluateYieldModels(dataset);
+      return jsonRes(summary, 200, setCookies);
+    }
+    if (method === "POST") {
+      const body = (await req.json().catch(() => ({}))) as {
+        holdoutPlotIds?: string[];
+      };
+      const dataset = await repo.listLearningDataset(user.id);
+      const summary = evaluateYieldModels(dataset, {
+        holdoutPlotIds: Array.isArray(body.holdoutPlotIds) ? body.holdoutPlotIds : undefined,
+      });
+      return jsonRes(summary, 200, setCookies);
+    }
+  }
+
+  if (pathname === "/api/learning/model-switch") {
+    if (method === "GET") {
+      return jsonRes({ active_mode: getModelSwitchMode() }, 200, setCookies);
+    }
+    if (method === "POST") {
+      const parsed = ModelSwitchSchema.safeParse(await req.json().catch(() => ({})));
+      if (!parsed.success) {
+        return jsonRes({ error: "Invalid model switch mode" }, 400, setCookies);
+      }
+      const active_mode = setModelSwitchMode(parsed.data.mode);
+      return jsonRes({ active_mode }, 200, setCookies);
+    }
   }
 
   if (pathname === "/api/channels/links") {
@@ -352,8 +810,161 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         name: parsed.data.name,
         village_or_woreda: parsed.data.village_or_woreda,
         consent_at: new Date().toISOString(),
+        org_id: parsed.data.org_id ?? null,
+        org_consent_at:
+          parsed.data.org_id && parsed.data.org_consent !== false
+            ? new Date().toISOString()
+            : null,
       });
       return jsonRes({ farmer }, 201, setCookies);
+    }
+  }
+
+  // Organization & Performance Analytics routes
+  if (pathname === "/api/orgs") {
+    if (method === "GET") {
+      const organizations = await repo.listOrganizations(user.id);
+      return jsonRes({ organizations }, 200, setCookies);
+    }
+    if (method === "POST") {
+      const parsed = CreateOrgSchema.safeParse(await req.json().catch(() => ({})));
+      if (!parsed.success) {
+        return jsonRes(
+          { error: parsed.error.issues[0]?.message || "Invalid organization" },
+          400,
+          setCookies
+        );
+      }
+      const organization = await repo.createOrganization(user.id, parsed.data);
+      return jsonRes({ organization }, 201, setCookies);
+    }
+  }
+
+  const orgMatch = pathname.match(
+    /^\/api\/orgs\/([^/]+)\/(members|dashboard|report\.csv|report\.pdf)$/
+  );
+  if (orgMatch) {
+    const orgId = decodeURIComponent(orgMatch[1]);
+    const sub = orgMatch[2];
+
+    if (sub === "members") {
+      if (method === "GET") {
+        const membership = await repo.getOrgMembership(user.id, orgId);
+        if (!membership) return jsonRes({ error: "Not found" }, 404, setCookies);
+        const members = await repo.listOrgMembers(user.id, orgId);
+        return jsonRes({ members, my_role: membership.role }, 200, setCookies);
+      }
+      if (method === "POST") {
+        const parsed = AddOrgMemberSchema.safeParse(await req.json().catch(() => ({})));
+        if (!parsed.success) {
+          return jsonRes(
+            { error: parsed.error.issues[0]?.message || "Invalid member payload" },
+            400,
+            setCookies
+          );
+        }
+        try {
+          const member = await repo.addOrgMemberByEmail(
+            user.id,
+            orgId,
+            parsed.data.email,
+            parsed.data.role
+          );
+          return jsonRes({ member }, 201, setCookies);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Could not add member";
+          return jsonRes(
+            { error: msg },
+            msg.includes("Only organization admins") ? 403 : 404,
+            setCookies
+          );
+        }
+      }
+    }
+
+    if (method === "GET" && (sub === "dashboard" || sub === "report.csv" || sub === "report.pdf")) {
+      const scoped = await repo.getOrgScopedData(user.id, orgId);
+      if (!scoped) return jsonRes({ error: "Organization not found" }, 404, setCookies);
+
+      const seasonParam = url.searchParams.get("season");
+      const yearParam = url.searchParams.get("year");
+      const seasonFilter: Season | "ALL" =
+        seasonParam === "Meher" || seasonParam === "Belg" ? seasonParam : "ALL";
+      const yearFilter: number | "ALL" =
+        yearParam && /^\d{4}$/.test(yearParam) ? Number(yearParam) : "ALL";
+
+      const dashboard = computeOrgDashboard({
+        organization: scoped.organization,
+        myRole: scoped.myRole,
+        plots: scoped.plots,
+        harvests: scoped.harvests,
+        season: seasonFilter,
+        year: yearFilter,
+      });
+
+      if (sub === "dashboard") {
+        return jsonRes({ dashboard, plots: scoped.plots }, 200, setCookies);
+      }
+      if (sub === "report.csv") {
+        const csv = buildOrgReportCsv(dashboard);
+        const headers = new Headers({
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="soily-org-${orgId.slice(0, 8)}.csv"`,
+        });
+        for (const c of setCookies) headers.append("Set-Cookie", c);
+        return new Response(csv, { status: 200, headers });
+      }
+      if (sub === "report.pdf") {
+        const pdf = buildOrgReportPdf(dashboard);
+        const headers = new Headers({
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="soily-org-${orgId.slice(0, 8)}.pdf"`,
+        });
+        for (const c of setCookies) headers.append("Set-Cookie", c);
+        return new Response(new Uint8Array(pdf), { status: 200, headers });
+      }
+    }
+  }
+
+  const farmerSubMatch = pathname.match(
+    /^\/api\/farmers\/([^/]+)\/(summary|report\.csv|report\.pdf)$/
+  );
+  if (farmerSubMatch && method === "GET") {
+    const farmerId = decodeURIComponent(farmerSubMatch[1]);
+    const sub = farmerSubMatch[2];
+    const scoped = await repo.getFarmerScopedData(user.id, farmerId);
+    if (!scoped) return jsonRes({ error: "Farmer not found" }, 404, setCookies);
+
+    const season_comparison = buildSeasonOverSeasonComparison(scoped.plots, scoped.harvests);
+    if (sub === "summary") {
+      return jsonRes(
+        {
+          farmer: scoped.farmer,
+          plots: scoped.plots,
+          harvests: scoped.harvests,
+          season_comparison,
+        },
+        200,
+        setCookies
+      );
+    }
+    if (sub === "report.csv") {
+      const csv = buildFarmerReportCsv(scoped.farmer, scoped.plots, season_comparison);
+      const headers = new Headers({
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="soily-farmer-${farmerId.slice(0, 8)}.csv"`,
+      });
+      for (const c of setCookies) headers.append("Set-Cookie", c);
+      return new Response(csv, { status: 200, headers });
+    }
+    if (sub === "report.pdf") {
+      const pdf = buildFarmerReportPdf(scoped.farmer, scoped.plots, season_comparison);
+      const headers = new Headers({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="soily-farmer-${farmerId.slice(0, 8)}.pdf"`,
+      });
+      for (const c of setCookies) headers.append("Set-Cookie", c);
+      return new Response(new Uint8Array(pdf), { status: 200, headers });
     }
   }
 
@@ -510,6 +1121,11 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           name: parsed.data.new_farmer.name,
           village_or_woreda: parsed.data.new_farmer.village_or_woreda,
           consent_at: new Date().toISOString(),
+          org_id: parsed.data.new_farmer.org_id ?? null,
+          org_consent_at:
+            parsed.data.new_farmer.org_id && parsed.data.new_farmer.org_consent !== false
+              ? new Date().toISOString()
+              : null,
         });
         farmerId = farmer.id;
       }
@@ -553,7 +1169,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
 
   // /api/plots/:id[/subroute]
   const plotMatch = pathname.match(
-    /^\/api\/plots\/([^/]+)(?:\/(snapshot|plan|explain|harvest|events|feedback|activities|watch))?$/
+    /^\/api\/plots\/([^/]+)(?:\/(snapshot|plan|explain|harvest|events|feedback|activities|watch|calibration|predictions))?$/
   );
   if (plotMatch) {
     const plotId = decodeURIComponent(plotMatch[1]);
@@ -564,20 +1180,35 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     if (!sub && method === "GET") {
       const langParam = url.searchParams.get("lang");
       const reqLang: Language = langParam === "am" || langParam === "om" ? langParam : "en";
-      const [snapshot, plan, harvests, media, messages, events, feedback, activities, indicators, channel_links] =
-        await Promise.all([
-          repo.getLatestSnapshot(user.id, plotId),
-          repo.getLatestPlan(user.id, plotId),
-          repo.listHarvests(user.id, plotId),
-          repo.listPlotMedia(user.id, plotId),
-          repo.listMessages(user.id, plotId),
-          repo.listPlotEvents(user.id, plotId),
-          repo.listFeedback(user.id, plotId),
-          repo.listActivities(user.id, plotId),
-          repo.listIndicators(user.id, plotId),
-          repo.listChannelLinks(user.id, plotId),
-        ]);
+      const [
+        snapshot,
+        plan,
+        harvests,
+        media,
+        messages,
+        events,
+        feedback,
+        activities,
+        indicators,
+        channel_links,
+        calibrations,
+        predictions,
+      ] = await Promise.all([
+        repo.getLatestSnapshot(user.id, plotId),
+        repo.getLatestPlan(user.id, plotId),
+        repo.listHarvests(user.id, plotId),
+        repo.listPlotMedia(user.id, plotId),
+        repo.listMessages(user.id, plotId),
+        repo.listPlotEvents(user.id, plotId),
+        repo.listFeedback(user.id, plotId),
+        repo.listActivities(user.id, plotId),
+        repo.listIndicators(user.id, plotId),
+        repo.listChannelLinks(user.id, plotId),
+        repo.listSoilCalibrations(user.id, plotId),
+        repo.listPredictionLogs(user.id, plotId),
+      ]);
       const harvest_summary = summarizePlotHarvests(plot, harvests);
+      const season_comparison = buildSeasonOverSeasonComparison([plot], harvests);
       const this_week = getThisWeekSummary({ plot, activities, plan, language: reqLang });
       return jsonRes(
         {
@@ -586,6 +1217,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           plan,
           harvests,
           harvest_summary,
+          season_comparison,
           media,
           messages,
           events,
@@ -594,6 +1226,8 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           indicators,
           this_week,
           channel_links,
+          calibrations,
+          predictions,
         },
         200,
         setCookies
@@ -724,9 +1358,24 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       const body = await req.json().catch(() => ({}));
       const parsed = PlanReqSchema.safeParse(body);
       if (!parsed.success) return jsonRes({ error: "Invalid plan request" }, 400, setCookies);
-      const [snapshot, harvests] = await Promise.all([
+      const [
+        snapshot,
+        harvests,
+        pastPlans,
+        indicators,
+        activities,
+        calibrations,
+        dataset,
+        farmerScoped,
+      ] = await Promise.all([
         repo.getLatestSnapshot(user.id, plotId),
         repo.listHarvests(user.id, plotId),
+        repo.listPlans(user.id, plotId),
+        repo.listIndicators(user.id, plotId),
+        repo.listActivities(user.id, plotId),
+        repo.listSoilCalibrations(user.id, plotId),
+        repo.listLearningDataset(user.id),
+        repo.getFarmerScopedData(user.id, plot.farmer_id),
       ]);
       const generated = generateSeasonPlan({
         plot,
@@ -735,6 +1384,24 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         year: parsed.data.year,
         language: parsed.data.language,
         harvests,
+        pastPlans,
+      });
+      const yieldResult = selectActiveYieldEstimate({
+        crop: generated.crop,
+        plot,
+        snapshot,
+        indicator: indicators[0] ?? null,
+        activities,
+        calibrations,
+        dataset,
+      });
+      const farmerPlots = farmerScoped?.plots ?? [plot];
+      const plotsById = new Map(farmerPlots.map((p) => [p.id, p]));
+      const profit_estimate = estimateFarmerProfit({
+        plot,
+        yieldEstimate: yieldResult.estimate,
+        farmerHarvests: farmerScoped?.harvests ?? harvests,
+        plotsById,
       });
       const plan = await repo.savePlan(user.id, {
         plot_id: plotId,
@@ -746,8 +1413,27 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         rules_version: generated.rules_version,
         source_system: generated.source_system,
         validated: generated.validated,
+        yield_estimate: yieldResult.estimate,
+        profit_estimate,
+        history_summary: generated.history_summary,
       });
-      return jsonRes({ plan }, 201, setCookies);
+      const prediction = await repo.addPredictionLog(user.id, {
+        plot_id: plotId,
+        plan_id: plan.id,
+        season: plan.season,
+        year: plan.year,
+        crop: plan.crop,
+        model_version: yieldResult.estimate.model_version,
+        is_baseline: yieldResult.estimate.is_baseline,
+        yield_range_q: yieldResult.estimate.yield_range_q,
+        profit_range_etb: profit_estimate.profit_range_etb,
+        confidence: yieldResult.estimate.confidence,
+        reasons: yieldResult.estimate.reasons,
+        estimated_at: yieldResult.estimate.estimated_at,
+        actual_harvest_id: null,
+        actual_yield_q: null,
+      });
+      return jsonRes({ plan, prediction, yield_evaluation: yieldResult.evaluation }, 201, setCookies);
     }
 
     if (sub === "explain" && method === "POST") {
@@ -886,6 +1572,14 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           price_etb_per_quintal: parsed.data.price_etb_per_quintal,
           estimated_yield_quintal: parsed.data.estimated_yield_quintal ?? null,
         });
+        await repo.linkPredictionToHarvest(
+          user.id,
+          plotId,
+          harvest.season,
+          harvest.year,
+          harvest.id,
+          harvest.yield_quintal
+        );
         const allHarvests = await repo.listHarvests(user.id, plotId);
         const harvest_summary = summarizePlotHarvests(plot, allHarvests);
         return jsonRes({ harvest, harvest_summary }, 201, setCookies);
@@ -1033,6 +1727,36 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         });
         return jsonRes(result, 200, setCookies);
       }
+    }
+
+    if (sub === "calibration") {
+      if (method === "GET") {
+        const calibrations = await repo.listSoilCalibrations(user.id, plotId);
+        return jsonRes({ calibrations }, 200, setCookies);
+      }
+      if (method === "POST") {
+        const parsed = SoilCalibrationCreateSchema.safeParse(await req.json().catch(() => ({})));
+        if (!parsed.success) {
+          return jsonRes(
+            { error: parsed.error.issues[0]?.message || "Invalid soil calibration" },
+            400,
+            setCookies
+          );
+        }
+        const snapshot = await repo.getLatestSnapshot(user.id, plotId);
+        const payload = buildSoilCalibrationRecord({
+          plotId,
+          snapshot,
+          input: parsed.data,
+        });
+        const calibration = await repo.addSoilCalibration(user.id, payload);
+        return jsonRes({ calibration }, 201, setCookies);
+      }
+    }
+
+    if (sub === "predictions" && method === "GET") {
+      const predictions = await repo.listPredictionLogs(user.id, plotId);
+      return jsonRes({ predictions }, 200, setCookies);
     }
   }
 

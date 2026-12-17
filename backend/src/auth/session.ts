@@ -9,7 +9,13 @@ import { createSupabaseClientForRequest } from "../data/supabase-repo";
 import type { Language, Role, UserProfile } from "../types";
 
 const SESSION_COOKIE = "soily_session";
-const SECRET = process.env.SOILY_SESSION_SECRET || "soily-phase0-local-dev-secret";
+const SECRET = (() => {
+  const configured = process.env.SOILY_SESSION_SECRET;
+  if (process.env.SOILY_ENV === "production" && (!configured || configured === "soily-phase0-local-dev-secret")) {
+    throw new Error("SECURITY: SOILY_SESSION_SECRET must be set to a strong secret in production.");
+  }
+  return configured || "soily-phase0-local-dev-secret";
+})();
 
 function parseCookies(header: string): Record<string, string> {
   const out: Record<string, string> = {};

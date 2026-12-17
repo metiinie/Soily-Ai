@@ -1,7 +1,87 @@
 import { z } from "zod";
 
-export type Role = "farmer" | "agent";
-export type Language = "en" | "am" | "om";
+export type Role = "farmer" | "agent" | "partner";
+export type PartnerKind = "lender" | "insurer" | "agronomy_partner" | "other";
+export type ConsentScope =
+  | "plots_boundaries"
+  | "seasons_crops"
+  | "yields"
+  | "inputs"
+  | "harvest_financials";
+export type ConsentAuditAction = "grant" | "revoke" | "view" | "pdf_download" | "link_access";
+
+export interface ConsentGrant {
+  id: string;
+  owner_id: string;
+  farmer_id: string;
+  farmer_name?: string;
+  partner_user_id: string | null;
+  partner_email: string;
+  partner_name: string;
+  partner_kind: PartnerKind;
+  scopes: ConsentScope[];
+  consent_language: Language;
+  consent_text: string;
+  granted_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  share_token?: string;
+  created_at: string;
+}
+
+export interface ConsentAuditLog {
+  id: string;
+  owner_id: string;
+  grant_id: string;
+  farmer_id: string;
+  actor_id: string | null;
+  actor_email: string;
+  action: ConsentAuditAction;
+  scopes_accessed: ConsentScope[];
+  channel: string;
+  note: string;
+  created_at: string;
+}
+
+export interface VerifiedProductionPlotRecord {
+  plot_id: string;
+  name: string;
+  area_ha: number;
+  geometry?: GeoPoint | GeoPolygon;
+  seasons?: Array<{
+    season: Season;
+    year: number;
+    crop: string;
+    yield_quintal?: number;
+    yield_q_per_ha?: number;
+    total_cost_etb?: number;
+    price_etb_per_quintal?: number;
+    revenue_etb?: number;
+  }>;
+  inputs?: Array<{
+    season?: Season;
+    year?: number;
+    source: "registration" | "activity";
+    summary: string;
+    date?: string;
+  }>;
+}
+
+export interface VerifiedProductionRecord {
+  record_id: string;
+  grant_id: string | null;
+  farmer_id: string;
+  farmer_name: string;
+  village_or_woreda: string;
+  scopes_included: ConsentScope[];
+  plots: VerifiedProductionPlotRecord[];
+  generated_at: string;
+  expires_at: string | null;
+  signed_at: string;
+  record_hash: string;
+  signature_hmac_sha256: string;
+}
+export type Language = "en" | "am" | "om" | (string & {});
 export type Confidence = "low" | "medium" | "high";
 export type Season = "Meher" | "Belg";
 export type CropId = "wheat" | "maize" | "tef" | "sorghum";
@@ -106,6 +186,92 @@ export interface PlotEvent {
   payload: Record<string, unknown>;
   read_at: string | null;
   created_at: string;
+}
+
+export type OrgType = "cooperative" | "union" | "ngo";
+export type OrgMemberRole = "admin" | "agent" | "member";
+
+export interface Organization {
+  id: string;
+  name: string;
+  org_type: OrgType;
+  region_or_woreda: string;
+  created_by: string;
+  created_at: string;
+  my_role?: OrgMemberRole;
+}
+
+export interface OrganizationMember {
+  id: string;
+  org_id: string;
+  user_id: string;
+  user_email?: string;
+  user_name?: string;
+  role: OrgMemberRole;
+  created_at: string;
+}
+
+export interface CropGroupAnalytics {
+  crop: string;
+  n: number;
+  total_area_ha: number;
+  n_harvested_plots: number;
+  harvest_completion_rate_pct: number;
+  total_yield_q: number | null;
+  avg_yield_q_per_ha: number | null;
+  n_with_estimates: number;
+  avg_estimated_q_per_ha: number | null;
+  avg_actual_with_est_q_per_ha: number | null;
+  yield_vs_est_delta_q_per_ha: number | null;
+  cost_per_quintal_etb: number | null;
+  cost_per_ha_etb: number | null;
+  revenue_per_quintal_etb: number | null;
+  revenue_per_ha_etb: number | null;
+}
+
+export interface SeasonProductionRow {
+  year: number;
+  season: Season;
+  n: number;
+  n_harvests: number;
+  n_harvested_plots: number;
+  harvest_completion_rate_pct: number;
+  total_area_ha: number;
+  harvested_area_ha: number | null;
+  total_yield_q: number | null;
+  avg_yield_q_per_ha: number | null;
+  n_with_estimates: number;
+  avg_estimated_q_per_ha: number | null;
+  total_cost_etb: number | null;
+  total_revenue_etb: number | null;
+  net_return_etb: number | null;
+  cost_per_quintal_etb: number | null;
+  revenue_per_quintal_etb: number | null;
+}
+
+export interface OrgDashboardResult {
+  organization: Organization;
+  my_role: OrgMemberRole;
+  filter: { season: Season | "ALL"; year: number | "ALL" };
+  min_group_size: number;
+  overview: {
+    n: number;
+    total_area_ha: number;
+    n_harvested_plots: number;
+    harvest_completion_rate_pct: number | null;
+    total_yield_q: number | null;
+    n_with_estimates: number;
+    avg_estimated_q_per_ha: number | null;
+    avg_actual_with_est_q_per_ha: number | null;
+    cost_per_quintal_etb: number | null;
+    cost_per_ha_etb: number | null;
+    revenue_per_quintal_etb: number | null;
+    revenue_per_ha_etb: number | null;
+  };
+  crop_groups: CropGroupAnalytics[];
+  hidden_small_groups_count: number;
+  hidden_small_groups_plots_count: number;
+  production_history: SeasonProductionRow[];
 }
 
 export type ChannelKind = "telegram" | "sms" | "ivr";
@@ -213,12 +379,50 @@ export interface FertilizerPackageItem {
   timing: string;
 }
 
+export interface PreviousRuleOutcome {
+  season: Season;
+  year: number;
+  crop: string;
+  yield_quintal: number;
+  yield_q_per_ha: number;
+  net_return_etb: number;
+  summary: string;
+}
+
 export interface PlanRecommendation {
   text: string;
   reason: string;
   rule_id: string;
   status: string;
   fertilizer_package?: FertilizerPackageItem[];
+  previous_outcome?: PreviousRuleOutcome | null;
+}
+
+export interface YieldEstimate {
+  yield_range_q: [number, number];
+  yield_range_q_per_ha: [number, number];
+  model_version: string;
+  is_baseline: boolean;
+  estimated_at: string;
+  confidence: Confidence;
+  reasons: string[];
+  gate_reason?: string;
+}
+
+export interface ProfitEstimate {
+  profit_range_etb: [number, number] | null;
+  revenue_range_etb: [number, number] | null;
+  cost_range_etb: [number, number] | null;
+  history_seasons_count: number;
+  model_version: string;
+  estimated_at: string;
+  confidence: Confidence;
+  note: string;
+}
+
+export interface PlanHistorySummary {
+  last_season_outcome: PreviousRuleOutcome | null;
+  tried_rules_count: number;
 }
 
 export interface RankedCropOption {
@@ -241,6 +445,54 @@ export interface SeasonPlan {
   rules_version: string;
   source_system?: string;
   validated: boolean;
+  yield_estimate?: YieldEstimate | null;
+  profit_estimate?: ProfitEstimate | null;
+  history_summary?: PlanHistorySummary | null;
+  created_at: string;
+}
+
+export interface PredictionLog {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  plan_id: string | null;
+  season: Season;
+  year: number;
+  crop: string;
+  model_version: string;
+  is_baseline: boolean;
+  yield_range_q: [number, number];
+  profit_range_etb: [number, number] | null;
+  confidence: Confidence;
+  reasons: string[];
+  estimated_at: string;
+  actual_harvest_id: string | null;
+  actual_yield_q: number | null;
+  created_at: string;
+}
+
+export interface SoilCalibrationDelta {
+  measured: number;
+  provider_estimate: number | null;
+  delta: number | null;
+  provider_confidence: Confidence | null;
+}
+
+export interface SoilCalibration {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  source_type: "lab" | "test_strip";
+  measured_at: string;
+  ph: number | null;
+  organic_carbon: number | null;
+  nitrogen: number | null;
+  phosphorus: number | null;
+  potassium: number | null;
+  texture: string | null;
+  provider_snapshot_id: string | null;
+  comparison_deltas: Record<string, SoilCalibrationDelta>;
+  notes: string;
   created_at: string;
 }
 

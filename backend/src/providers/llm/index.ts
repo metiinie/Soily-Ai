@@ -1,3 +1,4 @@
+import { withProviderResilience } from "../../monitoring/telemetry";
 import { MockLlmProvider } from "./mock";
 import {
   buildExplainSystemPrompt,
@@ -91,13 +92,25 @@ export class OpenAiLlmProvider implements LlmProvider {
 
 export function createLlmProvider(): LlmProvider {
   const mode = (process.env.LLM_PROVIDER || "mock").toLowerCase();
+  const fallback = new MockLlmProvider();
+  let primary: LlmProvider = fallback;
   if (mode === "addis" && process.env.ADDIS_API_KEY) {
-    return new AddisLlmProvider();
+    primary = new AddisLlmProvider();
+  } else if (mode === "openai" && process.env.OPENAI_API_KEY) {
+    primary = new OpenAiLlmProvider();
   }
-  if (mode === "openai" && process.env.OPENAI_API_KEY) {
-    return new OpenAiLlmProvider();
-  }
-  return new MockLlmProvider();
+
+  return {
+    name: primary.name,
+    explainPlot: (ctx) =>
+      withProviderResilience({
+        category: "llm",
+        provider: primary.name,
+        retries: primary === fallback ? 0 : 1,
+        fn: () => primary.explainPlot(ctx),
+        fallbackFn: primary === fallback ? undefined : () => fallback.explainPlot(ctx),
+      }),
+  };
 }
 
 

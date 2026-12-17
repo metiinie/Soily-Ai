@@ -1,7 +1,18 @@
-import type { Farmer, Plot, SoilSnapshot, UserProfile } from "../types";
+import type {
+  Farmer,
+  HarvestRecord,
+  Organization,
+  OrganizationMember,
+  Plot,
+  SoilSnapshot,
+  UserProfile,
+} from "../types";
 
 export const DEMO_FARMER_USER_ID = "00000000-0000-0000-0000-000000000001";
 export const DEMO_AGENT_USER_ID = "00000000-0000-0000-0000-000000000002";
+export const DEMO_ORG_ADMIN_USER_ID = "00000000-0000-0000-0000-000000000003";
+export const DEMO_LENDER_USER_ID = "00000000-0000-0000-0000-000000000004";
+export const DEMO_COOP_ORG_ID = "44444444-4444-4444-4444-444444444401";
 
 export const SEED_USERS: Array<UserProfile & { password: string }> = [
   {
@@ -20,6 +31,63 @@ export const SEED_USERS: Array<UserProfile & { password: string }> = [
     language: "en",
     full_name: "Tigist Mekonnen (DA)",
   },
+  {
+    id: DEMO_ORG_ADMIN_USER_ID,
+    email: "admin@soily.demo",
+    password: "demo-password",
+    role: "agent",
+    language: "en",
+    full_name: "Dawit Tesfaye (Coop Admin)",
+  },
+  {
+    id: DEMO_LENDER_USER_ID,
+    email: "lender@soily.demo",
+    password: "demo-password",
+    role: "partner",
+    language: "en",
+    full_name: "Oromia Microfinance (Demo Lender)",
+  },
+];
+
+export const SEED_ORGANIZATIONS: Organization[] = [
+  {
+    id: DEMO_COOP_ORG_ID,
+    name: "Ada'a Farmers Cooperative",
+    org_type: "cooperative",
+    region_or_woreda: "Ada'a Woreda, East Shoa",
+    created_by: DEMO_ORG_ADMIN_USER_ID,
+    created_at: "2026-01-10T08:00:00.000Z",
+  },
+];
+
+export const SEED_ORG_MEMBERS: OrganizationMember[] = [
+  {
+    id: "55555555-5555-5555-5555-555555555501",
+    org_id: DEMO_COOP_ORG_ID,
+    user_id: DEMO_ORG_ADMIN_USER_ID,
+    user_email: "admin@soily.demo",
+    user_name: "Dawit Tesfaye (Coop Admin)",
+    role: "admin",
+    created_at: "2026-01-10T08:00:00.000Z",
+  },
+  {
+    id: "55555555-5555-5555-5555-555555555502",
+    org_id: DEMO_COOP_ORG_ID,
+    user_id: DEMO_AGENT_USER_ID,
+    user_email: "agent@soily.demo",
+    user_name: "Tigist Mekonnen (DA)",
+    role: "agent",
+    created_at: "2026-01-12T08:00:00.000Z",
+  },
+  {
+    id: "55555555-5555-5555-5555-555555555503",
+    org_id: DEMO_COOP_ORG_ID,
+    user_id: DEMO_FARMER_USER_ID,
+    user_email: "farmer@soily.demo",
+    user_name: "Bekele Tadesse",
+    role: "member",
+    created_at: "2026-01-15T08:30:00.000Z",
+  },
 ];
 
 export const SEED_FARMERS: Farmer[] = [
@@ -29,6 +97,8 @@ export const SEED_FARMERS: Farmer[] = [
     name: "Bekele Tadesse",
     village_or_woreda: "Ada'a Woreda, East Shoa",
     consent_at: "2026-01-15T08:30:00.000Z",
+    org_id: DEMO_COOP_ORG_ID,
+    org_consent_at: "2026-01-15T08:30:00.000Z",
     created_at: "2026-01-15T08:30:00.000Z",
   },
   {
@@ -37,6 +107,8 @@ export const SEED_FARMERS: Farmer[] = [
     name: "Chaltu Gemechu",
     village_or_woreda: "Bako Tibe, West Shoa",
     consent_at: "2026-01-20T09:15:00.000Z",
+    org_id: DEMO_COOP_ORG_ID,
+    org_consent_at: "2026-01-20T09:15:00.000Z",
     created_at: "2026-01-20T09:15:00.000Z",
   },
   {
@@ -45,7 +117,39 @@ export const SEED_FARMERS: Farmer[] = [
     name: "Almaz Ayele",
     village_or_woreda: "Debre Berhan Zuria, North Shoa",
     consent_at: "2026-01-22T10:00:00.000Z",
+    org_id: DEMO_COOP_ORG_ID,
+    org_consent_at: "2026-01-22T10:00:00.000Z",
     created_at: "2026-01-22T10:00:00.000Z",
+  },
+  {
+    id: "11111111-1111-1111-1111-111111111104",
+    owner_id: DEMO_ORG_ADMIN_USER_ID,
+    name: "Lemma Gutema",
+    village_or_woreda: "Ada'a Woreda, Denkaka",
+    consent_at: "2026-01-23T09:00:00.000Z",
+    org_id: DEMO_COOP_ORG_ID,
+    org_consent_at: "2026-01-23T09:00:00.000Z",
+    created_at: "2026-01-23T09:00:00.000Z",
+  },
+  {
+    id: "11111111-1111-1111-1111-111111111105",
+    owner_id: DEMO_ORG_ADMIN_USER_ID,
+    name: "Meseret Hailu",
+    village_or_woreda: "Ada'a Woreda, Ude",
+    consent_at: "2026-01-24T09:00:00.000Z",
+    org_id: DEMO_COOP_ORG_ID,
+    org_consent_at: "2026-01-24T09:00:00.000Z",
+    created_at: "2026-01-24T09:00:00.000Z",
+  },
+  {
+    id: "11111111-1111-1111-1111-111111111106",
+    owner_id: DEMO_ORG_ADMIN_USER_ID,
+    name: "Girma Wolde",
+    village_or_woreda: "Ada'a Woreda, Godino",
+    consent_at: "2026-01-25T09:00:00.000Z",
+    org_id: DEMO_COOP_ORG_ID,
+    org_consent_at: "2026-01-25T09:00:00.000Z",
+    created_at: "2026-01-25T09:00:00.000Z",
   },
 ];
 
@@ -62,6 +166,7 @@ export const SEED_PLOTS: Plot[] = [
     last_crop: "Chickpea",
     inputs_used: "100 kg NPS",
     problems: "Waterlogging in heavy rain",
+    org_id: DEMO_COOP_ORG_ID,
     created_at: "2026-01-15T08:35:00.000Z",
   },
   {
@@ -76,6 +181,7 @@ export const SEED_PLOTS: Plot[] = [
     last_crop: "Maize",
     inputs_used: "Compost + Urea",
     problems: "Striga and mild sheet erosion",
+    org_id: DEMO_COOP_ORG_ID,
     created_at: "2026-01-20T09:20:00.000Z",
   },
   {
@@ -90,7 +196,136 @@ export const SEED_PLOTS: Plot[] = [
     last_crop: "Faba Bean",
     inputs_used: "NPS at sowing",
     problems: "Acidic upper ridge",
+    org_id: DEMO_COOP_ORG_ID,
     created_at: "2026-01-22T10:10:00.000Z",
+  },
+  {
+    id: "22222222-2222-2222-2222-222222222204",
+    owner_id: DEMO_ORG_ADMIN_USER_ID,
+    farmer_id: "11111111-1111-1111-1111-111111111104",
+    farmer_name: "Lemma Gutema",
+    village_or_woreda: "Ada'a Woreda, Denkaka",
+    name: "Denkaka East Tef",
+    geometry: { type: "Point", coordinates: [38.991, 8.755] },
+    area_ha: 0.8,
+    last_crop: "tef",
+    inputs_used: "NPS + Urea",
+    problems: "",
+    org_id: DEMO_COOP_ORG_ID,
+    created_at: "2026-01-23T09:10:00.000Z",
+  },
+  {
+    id: "22222222-2222-2222-2222-222222222205",
+    owner_id: DEMO_ORG_ADMIN_USER_ID,
+    farmer_id: "11111111-1111-1111-1111-111111111105",
+    farmer_name: "Meseret Hailu",
+    village_or_woreda: "Ada'a Woreda, Ude",
+    name: "Ude South Tef",
+    geometry: { type: "Point", coordinates: [38.972, 8.742] },
+    area_ha: 0.65,
+    last_crop: "Chickpea",
+    inputs_used: "Compost",
+    problems: "",
+    org_id: DEMO_COOP_ORG_ID,
+    created_at: "2026-01-24T09:10:00.000Z",
+  },
+  {
+    id: "22222222-2222-2222-2222-222222222206",
+    owner_id: DEMO_ORG_ADMIN_USER_ID,
+    farmer_id: "11111111-1111-1111-1111-111111111106",
+    farmer_name: "Girma Wolde",
+    village_or_woreda: "Ada'a Woreda, Godino",
+    name: "Godino Road Tef",
+    geometry: { type: "Point", coordinates: [39.01, 8.76] },
+    area_ha: 0.9,
+    last_crop: "tef",
+    inputs_used: "NPS",
+    problems: "",
+    org_id: DEMO_COOP_ORG_ID,
+    created_at: "2026-01-25T09:10:00.000Z",
+  },
+  {
+    id: "22222222-2222-2222-2222-222222222207",
+    owner_id: DEMO_ORG_ADMIN_USER_ID,
+    farmer_id: "11111111-1111-1111-1111-111111111104",
+    farmer_name: "Lemma Gutema",
+    village_or_woreda: "Ada'a Woreda, Denkaka",
+    name: "Denkaka North Tef",
+    geometry: { type: "Point", coordinates: [38.995, 8.762] },
+    area_ha: 0.5,
+    last_crop: "Lentil",
+    inputs_used: "NPS + Urea",
+    problems: "",
+    org_id: DEMO_COOP_ORG_ID,
+    created_at: "2026-01-26T09:10:00.000Z",
+  },
+];
+
+export const SEED_HARVESTS: HarvestRecord[] = [
+  {
+    id: "66666666-6666-6666-6666-666666666601",
+    owner_id: DEMO_FARMER_USER_ID,
+    plot_id: "22222222-2222-2222-2222-222222222201",
+    season: "Meher",
+    year: 2025,
+    crop: "tef",
+    yield_quintal: 9,
+    total_cost_etb: 6500,
+    price_etb_per_quintal: 5800,
+    estimated_yield_quintal: 8,
+    created_at: "2025-12-10T10:00:00.000Z",
+  },
+  {
+    id: "66666666-6666-6666-6666-666666666602",
+    owner_id: DEMO_ORG_ADMIN_USER_ID,
+    plot_id: "22222222-2222-2222-2222-222222222204",
+    season: "Meher",
+    year: 2025,
+    crop: "tef",
+    yield_quintal: 11,
+    total_cost_etb: 7200,
+    price_etb_per_quintal: 6000,
+    estimated_yield_quintal: 10,
+    created_at: "2025-12-12T10:00:00.000Z",
+  },
+  {
+    id: "66666666-6666-6666-6666-666666666603",
+    owner_id: DEMO_ORG_ADMIN_USER_ID,
+    plot_id: "22222222-2222-2222-2222-222222222205",
+    season: "Meher",
+    year: 2025,
+    crop: "tef",
+    yield_quintal: 8,
+    total_cost_etb: 5400,
+    price_etb_per_quintal: 5900,
+    estimated_yield_quintal: null,
+    created_at: "2025-12-13T10:00:00.000Z",
+  },
+  {
+    id: "66666666-6666-6666-6666-666666666604",
+    owner_id: DEMO_ORG_ADMIN_USER_ID,
+    plot_id: "22222222-2222-2222-2222-222222222206",
+    season: "Meher",
+    year: 2025,
+    crop: "tef",
+    yield_quintal: 12,
+    total_cost_etb: 7800,
+    price_etb_per_quintal: 6100,
+    estimated_yield_quintal: 11,
+    created_at: "2025-12-14T10:00:00.000Z",
+  },
+  {
+    id: "66666666-6666-6666-6666-666666666605",
+    owner_id: DEMO_ORG_ADMIN_USER_ID,
+    plot_id: "22222222-2222-2222-2222-222222222207",
+    season: "Meher",
+    year: 2025,
+    crop: "tef",
+    yield_quintal: 7,
+    total_cost_etb: 4800,
+    price_etb_per_quintal: 5700,
+    estimated_yield_quintal: null,
+    created_at: "2025-12-15T10:00:00.000Z",
   },
 ];
 
@@ -120,4 +355,3 @@ export const SEED_SNAPSHOTS: SoilSnapshot[] = [
     fetched_at: "2026-01-15T08:36:00.000Z",
   },
 ];
-

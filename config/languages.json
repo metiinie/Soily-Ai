@@ -1,0 +1,29 @@
+{
+  "defaultLanguage": "en",
+  "languages": [
+    {
+      "code": "en",
+      "label": "EN",
+      "name": "English",
+      "nativeName": "English",
+      "rtl": false,
+      "speechSupported": true
+    },
+    {
+      "code": "am",
+      "label": "አማ",
+      "name": "Amharic",
+      "nativeName": "አማርኛ",
+      "rtl": false,
+      "speechSupported": true
+    },
+    {
+      "code": "om",
+      "label": "OM",
+      "name": "Afaan Oromo",
+      "nativeName": "Afaan Oromoo",
+      "rtl": false,
+      "speechSupported": true
+    }
+  ]
+}
