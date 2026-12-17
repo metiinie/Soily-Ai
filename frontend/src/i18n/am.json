@@ -5,7 +5,7 @@
   },
   "app": {
     "name": "ሶይሊ (Soily)",
-    "tagline": "የማሳ አፈር እና የወቅት እቅድ ረዳት",
+    "tagline": "የማሳ ደረጃ የግብርና ውሳኔ ድጋፍ ረዳት",
     "demoBanner": "የሙከራ መመሪያ — ያልተረጋገጠ (NEEDS NATIVE REVIEW)",
     "zeroKeyMode": "የአካባቢ ሙከራ ሁነታ",
     "loading": "በመጫን ላይ...",
@@ -17,7 +17,15 @@
     "listen": "አዳምጥ",
     "listening": "ድምጽ በመጫወት ላይ...",
     "signOut": "ውጣ",
-    "offlineNotice": "ዝቅተኛ ዳታ ሁነታ"
+    "offlineNotice": "ዝቅተኛ ዳታ ሁነታ",
+    "privacyLink": "ፈቃድ እና ግላዊነት",
+    "syncOnline": "መስመር ላይ",
+    "syncOffline": "ከመስመር ውጭ",
+    "syncPending": "ረቂቅ(ቆች) ለመላክ በመጠበቅ ላይ",
+    "syncing": "ረቂቆችን በመላክ ላይ...",
+    "syncNow": "አሁን ላክ",
+    "syncDone": "ሁሉም ረቂቆች ተልከዋል",
+    "savedOfflineBanner": "ከመስመር ውጭ ተቀምጧል። ኢንተርኔት ሲኖር በራሱ ይላካል።"
   },
   "auth": {
     "title": "ወደ ሶይሊ ይግቡ",
@@ -46,7 +54,12 @@
     "lastCropLabel": "ያለፈው ሰብል",
     "openPlot": "ማሳ ክፈት",
     "explainShort": "ለምን?",
-    "harvestShort": "ምርት"
+    "harvestShort": "ምርት",
+    "searchPlaceholder": "ገበሬ፣ ቀበሌ ወይም ማሳ ይፈልጉ...",
+    "filterAll": "ሁሉም ማሳዎች",
+    "filterNeedsVisit": "ጉብኝት ያስፈልጋል",
+    "needsVisitBadge": "ጉብኝት ያስፈልጋል",
+    "pendingDraftsTitle": "ከመስመር ውጭ የተቀመጡ ረቂቆች"
   },
   "register": {
     "title": "ማሳ መዝግብ",
@@ -77,7 +90,19 @@
     "micHoldOrTap": "ለመናገር ማይኩን ይንኩ",
     "stopRecording": "መቅዳት አቁም",
     "typeFallback": "ወይም መልስዎን ይጻፉ",
-    "submitPlot": "ማሳውን አስቀምጥ እና የአፈር መረጃ አግኝ"
+    "submitPlot": "ማሳውን አስቀምጥ እና የአፈር መረጃ አግኝ",
+    "roleFarmerBanner": "የራስዎን ማሳ በመመዝገብ ላይ",
+    "roleAgentBanner": "የልማት ሰራተኛ፦ ለገበሬ ማሳ ይመዝግቡ",
+    "modePin": "ነጥብ",
+    "modeBoundary": "ድንበር",
+    "undoCorner": "መልስ",
+    "cornersCount": "ማዕዘኖች",
+    "boundaryNeedMore": "ቢያንስ 3 ማዕዘኖችን ይንኩ",
+    "retakePhoto": "እንደገና አንሳ",
+    "removePhoto": "አስወግድ",
+    "voiceRecorded": "ድምጽ ተቀምጧል",
+    "playVoice": "አጫውት",
+    "registeredContextTitle": "የማሳ መልሶች"
   },
   "snapshot": {
     "title": "የአፈር መረጃ",
@@ -104,8 +129,10 @@
     "cuesTitle": "የፎቶ ምልክቶች",
     "indicativeBadge": "አመላካች ብቻ — ከፎቶ የንጥረ ነገር ቁጥር አይወጣም",
     "cueColour": "የገጽታ ቀለም",
-    "cueSurface": "የገጽታ ሁኔታ",
+    "cueSurface": "የገጽታ ሁነታ",
     "cueErosion": "የመሸርሸር ወይም የመድረቅ ምልክቶች",
+    "cueConfidence": "የምልክት እምነት",
+    "coordLabel": "የቦታ ነጥብ",
     "saveCues": "ምልክቶችን አዘምን"
   },
   "plan": {
@@ -125,7 +152,8 @@
     "subtitle": "ስለ አፈርዎ ወይም የወቅት እቅድዎ በአማርኛ፣ በኦሮምኛ ወይም በእንግሊዝኛ ይጠይቁ።",
     "quickChips": {
       "whyCrop": "ይህ ሰብል ለምን ተመረጠ?",
-      "soilMean": "የአፈሬ ውጤት ምን ማለት ነው?"
+      "soilMean": "የአፈሬ ውጤት ምን ማለት ነው?",
+      "harvestSummary": "ያለፈው ምርቴ ምን ያሳያል?"
     },
     "inputPlaceholder": "ስለ ማሳዎ ጥያቄ ይጻፉ...",
     "send": "ጠይቅ",
@@ -146,6 +174,45 @@
     "noHistory": "ገና የምርት መረጃ የለም።",
     "actualVsEst": "እውነተኛ ከተገመተው ጋር",
     "grossRevenue": "ግምታዊ ገቢ",
-    "netReturn": "ትርፍ"
+    "netReturn": "ትርፍ",
+    "analyticsTitle": "የማሳ ምርት ትንተና",
+    "seasonsRecorded": "የተመዘገቡ ወቅቶች",
+    "avgYieldPerHa": "አማካይ ምርት / ሄክታር",
+    "totalNet": "ጠቅላላ የተጣራ ትርፍ",
+    "analyticsOnlyNote": "ለትንተና እና ለተረጋገጠ ግብረመልስ ብቻ — የሰብል ደንቦች ከጥቂት ምርቶች በራሳቸው አይቀየሩም።",
+    "pendingSyncBadge": "ለመላክ በመጠበቅ ላይ"
+  },
+  "agent": {
+    "editDetails": "ማሳ እና ገበሬ አርትዕ",
+    "saveChanges": "ለውጦችን አስቀምጥ",
+    "markNeedsVisit": "ጉብኝት ያስፈልጋል ምልክት አድርግ",
+    "clearNeedsVisit": "የጉብኝት ምልክት አንሳ",
+    "visitNotePlaceholder": "አጭር የጉብኝት ማስታወሻ (አማራጭ)...",
+    "rerunSnapshotPlan": "አፈር እና እቅድ እንደገና አሂድ"
+  },
+  "feedback": {
+    "title": "ስለ ምክሩ ግብረመልስ",
+    "wasHelpful": "ይህ ጠቃሚ ነበር?",
+    "yes": "አዎ፣ ጠቃሚ ነው",
+    "no": "አልጠቀመኝም",
+    "reportProblem": "ችግር ሪፖርት አድርግ",
+    "problemPlaceholder": "ምን የተሳሳተ ወይም ግልጽ ያልሆነ ነገር አለ?",
+    "submit": "ሪፖርት ላክ",
+    "saved": "እናመሰግናለን — ግብረመልስ ተቀምጧል።"
+  },
+  "privacy": {
+    "title": "ፈቃድ እና ግላዊነት",
+    "intro": "ሶይሊ የእርሻ መረጃዎን በነባሪነት በግል ያስቀምጣል። እያንዳንዱ መረጃ እርስዎ ወይም የልማት ሰራተኛዎ ብቻ እንዲያዩት በረድፍ ደረጃ ደህንነት የተጠበቀ ነው።",
+    "whatWeKeepTitle": "ምን እንይዛለን",
+    "whatWeKeepBody": "የገበሬ ስም፣ ቀበሌ ወይም ወረዳ፣ የፈቃድ ሰዓት፣ የማሳ ቦታ ወይም ድንበር፣ የአፈር ገጽ ፎቶ (ለእይታ ምልክቶች ብቻ)፣ የድምጽ/ጽሑፍ መልሶች፣ ጥያቄዎች እና የምርት መረጃ በኩንታልና በብር።",
+    "whoSeesTitle": "ማን ያየዋል",
+    "whoSeesBody": "የገቡት መለያ ብቻ (እና ለቴክኒክ ድጋፍ የተፈቀደላቸው የሶይሊ ባለሙያዎች)። የገበሬ መረጃ በጭራሽ አይሸጥም።",
+    "withdrawTitle": "ፈቃድ እንዴት መሰረዝ ይቻላል",
+    "withdrawBody": "ከታች ያለውን ቁልፍ በመጫን ወይም የልማት ሰራተኛዎን በማነጋገር በማንኛውም ጊዜ ፈቃድዎን መሰረዝ እና ሁሉንም የማሳ መረጃ ማስወገድ ይችላሉ።",
+    "recordedConsentsTitle": "የተመዘገቡ የገበሬ ፈቃዶች",
+    "noFarmers": "የተመዘገቡ ፈቃዶችን ለማየት እባክዎ ይግቡ።",
+    "consentedAt": "ፈቃድ የተሰጠበት ጊዜ",
+    "withdrawBtn": "ሰርዝ እና አስወግድ",
+    "withdrawConfirm": "ይህን ገበሬ እና ሁሉንም የተገናኙ ማሳዎች፣ ፎቶዎች እና የምርት መረጃዎች መሰረዝ ይፈልጋሉ?"
   }
 }

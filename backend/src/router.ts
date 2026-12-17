@@ -1,19 +1,27 @@
 import { z } from "zod";
 import { getRulesMetadata, generateSeasonPlan } from "./agronomy/rules-engine";
+import { summarizePlotHarvests } from "./analytics/harvest-analytics";
 import { getCurrentUser, signInUser, signOutUser, signUpUser } from "./auth/session";
 import { getRepository, isSupabaseConfigured } from "./data";
-import { getGeometryCentroid } from "./geo";
+import { calculatePolygonAreaHa, getGeometryCentroid } from "./geo";
+import { checkAndConsumeQuota, getCapLimits, getUsageCapsStatus } from "./limits/usage-caps";
+import { captureError } from "./monitoring/error-tracker";
 import {
   createLlmProvider,
   createSoilProvider,
   createSpeechProvider,
   createVisionProvider,
 } from "./providers";
+import { sanitizePhotoCues } from "./providers/vision/types";
 import {
+  AdviceFeedbackCreateSchema,
   CreateFarmerSchema,
+  CreatePlotEventSchema,
   CreatePlotSchema,
   HarvestCreateSchema,
   PhotoCuesSchema,
+  UpdateFarmerSchema,
+  UpdatePlotSchema,
   type Language,
   type PhotoCues,
 } from "./types";
@@ -60,6 +68,12 @@ const TtsSchema = z.object({
   language: z.enum(["en", "am", "om"]).default("en"),
 });
 
+const ClientErrorSchema = z.object({
+  message: z.string().trim().min(1).max(500),
+  route: z.string().trim().max(200).optional(),
+  stack: z.string().max(1200).optional(),
+});
+
 export async function handleApiRequest(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const pathname = url.pathname;
@@ -68,19 +82,43 @@ export async function handleApiRequest(req: Request): Promise<Response> {
   const setCookies: string[] = [];
 
   if (pathname === "/health" && method === "GET") {
-    return jsonRes({ ok: true });
+    const rulesMeta = getRulesMetadata();
+    return jsonRes({
+      ok: true,
+      env: process.env.SOILY_ENV || process.env.NODE_ENV || "development",
+      zeroKeyMode: !isSupabaseConfigured(),
+      rulesValidated: rulesMeta.validated,
+      rulesVersion: rulesMeta.rules_version,
+      rulesSourceSystem: rulesMeta.source_system,
+      uptimeSec: Math.round(process.uptime()),
+      usageCaps: getUsageCapsStatus(),
+    });
   }
 
   if (pathname === "/api/config" && method === "GET") {
     const speech = createSpeechProvider();
     const rulesMeta = getRulesMetadata();
     return jsonRes({
+      env: process.env.SOILY_ENV || process.env.NODE_ENV || "development",
       speechEnabled: speech.isConfigured(),
       speechProvider: speech.name,
       zeroKeyMode: !isSupabaseConfigured(),
       rulesValidated: rulesMeta.validated,
       rulesVersion: rulesMeta.rules_version,
+      rulesSourceSystem: rulesMeta.source_system,
+      usageCaps: getUsageCapsStatus().limits,
     });
+  }
+
+  if (pathname === "/api/client-errors" && method === "POST") {
+    const parsed = ClientErrorSchema.safeParse(await req.json().catch(() => ({})));
+    if (!parsed.success) return jsonRes({ error: "Invalid error payload" }, 400);
+    captureError(parsed.data.message, {
+      source: "client",
+      route: parsed.data.route,
+      meta: parsed.data.stack ? { stack: parsed.data.stack } : undefined,
+    });
+    return jsonRes({ ok: true }, 202);
   }
 
   if (pathname === "/api/auth/login" && method === "POST") {
@@ -154,7 +192,15 @@ export async function handleApiRequest(req: Request): Promise<Response> {
 
   if (pathname === "/api/farmers") {
     if (method === "GET") {
-      const farmers = await repo.listFarmers(user.id);
+      const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+      let farmers = await repo.listFarmers(user.id);
+      if (q) {
+        farmers = farmers.filter(
+          (f) =>
+            f.name.toLowerCase().includes(q) ||
+            f.village_or_woreda.toLowerCase().includes(q)
+        );
+      }
       return jsonRes({ farmers }, 200, setCookies);
     }
     if (method === "POST") {
@@ -172,6 +218,29 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         consent_at: new Date().toISOString(),
       });
       return jsonRes({ farmer }, 201, setCookies);
+    }
+  }
+
+  const farmerMatch = pathname.match(/^\/api\/farmers\/([^/]+)$/);
+  if (farmerMatch) {
+    const farmerId = decodeURIComponent(farmerMatch[1]);
+    if (method === "PATCH") {
+      const parsed = UpdateFarmerSchema.safeParse(await req.json().catch(() => ({})));
+      if (!parsed.success) {
+        return jsonRes(
+          { error: parsed.error.issues[0]?.message || "Invalid farmer update" },
+          400,
+          setCookies
+        );
+      }
+      const updated = await repo.updateFarmer(user.id, farmerId, parsed.data);
+      if (!updated) return jsonRes({ error: "Farmer not found" }, 404, setCookies);
+      return jsonRes({ farmer: updated }, 200, setCookies);
+    }
+    if (method === "DELETE") {
+      const deleted = await repo.deleteFarmer(user.id, farmerId);
+      if (!deleted) return jsonRes({ error: "Farmer not found" }, 404, setCookies);
+      return jsonRes({ ok: true }, 200, setCookies);
     }
   }
 
@@ -219,6 +288,22 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     if (!(audio instanceof File)) {
       return jsonRes({ error: "Missing audio file" }, 400, setCookies);
     }
+    const { maxAudioBytes } = getCapLimits();
+    if (audio.size > maxAudioBytes) {
+      return jsonRes(
+        { error: `Audio too large (max ${Math.round(maxAudioBytes / 1024)} KB)` },
+        413,
+        setCookies
+      );
+    }
+    const quota = checkAndConsumeQuota("speech", user.id);
+    if (!quota.allowed) {
+      return jsonRes(
+        { error: quota.error, code: "USAGE_CAP_EXCEEDED", kind: "speech", scope: quota.scope },
+        429,
+        setCookies
+      );
+    }
     const buffer = Buffer.from(await audio.arrayBuffer());
     const result = await speech.transcribe(
       buffer,
@@ -238,6 +323,14 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     if (!parsed.success) {
       return jsonRes({ error: "Invalid TTS payload" }, 400, setCookies);
     }
+    const quota = checkAndConsumeQuota("speech", user.id);
+    if (!quota.allowed) {
+      return jsonRes(
+        { error: quota.error, code: "USAGE_CAP_EXCEEDED", kind: "speech", scope: quota.scope },
+        429,
+        setCookies
+      );
+    }
     const result = await speech.synthesize(parsed.data.text, parsed.data.language);
     const headers = new Headers({
       "Content-Type": result.mimeType,
@@ -249,7 +342,21 @@ export async function handleApiRequest(req: Request): Promise<Response> {
 
   if (pathname === "/api/plots") {
     if (method === "GET") {
-      const plots = await repo.listPlots(user.id);
+      const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+      const needsVisitParam = url.searchParams.get("needs_visit");
+      let plots = await repo.listPlots(user.id);
+      if (q) {
+        plots = plots.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            (p.farmer_name || "").toLowerCase().includes(q) ||
+            (p.village_or_woreda || "").toLowerCase().includes(q) ||
+            (p.last_crop || "").toLowerCase().includes(q)
+        );
+      }
+      if (needsVisitParam === "true") {
+        plots = plots.filter((p) => Boolean(p.needs_visit));
+      }
       return jsonRes({ plots }, 200, setCookies);
     }
     if (method === "POST") {
@@ -309,7 +416,9 @@ export async function handleApiRequest(req: Request): Promise<Response> {
   }
 
   // /api/plots/:id[/subroute]
-  const plotMatch = pathname.match(/^\/api\/plots\/([^/]+)(?:\/(snapshot|plan|explain|harvest))?$/);
+  const plotMatch = pathname.match(
+    /^\/api\/plots\/([^/]+)(?:\/(snapshot|plan|explain|harvest|events|feedback))?$/
+  );
   if (plotMatch) {
     const plotId = decodeURIComponent(plotMatch[1]);
     const sub = plotMatch[2];
@@ -317,21 +426,74 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     if (!plot) return jsonRes({ error: "Plot not found" }, 404, setCookies);
 
     if (!sub && method === "GET") {
-      const [snapshot, plan, harvests, media, messages] = await Promise.all([
+      const [snapshot, plan, harvests, media, messages, events, feedback] = await Promise.all([
         repo.getLatestSnapshot(user.id, plotId),
         repo.getLatestPlan(user.id, plotId),
         repo.listHarvests(user.id, plotId),
         repo.listPlotMedia(user.id, plotId),
         repo.listMessages(user.id, plotId),
+        repo.listPlotEvents(user.id, plotId),
+        repo.listFeedback(user.id, plotId),
       ]);
-      return jsonRes({ plot, snapshot, plan, harvests, media, messages }, 200, setCookies);
+      const harvest_summary = summarizePlotHarvests(plot, harvests);
+      return jsonRes(
+        { plot, snapshot, plan, harvests, harvest_summary, media, messages, events, feedback },
+        200,
+        setCookies
+      );
+    }
+
+    if (!sub && method === "PATCH") {
+      const parsed = UpdatePlotSchema.safeParse(await req.json().catch(() => ({})));
+      if (!parsed.success) {
+        return jsonRes(
+          { error: parsed.error.issues[0]?.message || "Invalid plot update" },
+          400,
+          setCookies
+        );
+      }
+      const nextAreaHa =
+        parsed.data.area_ha ??
+        (parsed.data.geometry?.type === "Polygon"
+          ? calculatePolygonAreaHa(parsed.data.geometry.coordinates[0]) || plot.area_ha
+          : undefined);
+      const needsVisitPatch =
+        parsed.data.needs_visit !== undefined
+          ? {
+              needs_visit: parsed.data.needs_visit,
+              needs_visit_at: parsed.data.needs_visit ? new Date().toISOString() : null,
+              needs_visit_note: parsed.data.needs_visit
+                ? parsed.data.needs_visit_note ?? plot.needs_visit_note ?? null
+                : null,
+            }
+          : {};
+      const updated = await repo.updatePlot(user.id, plotId, {
+        ...parsed.data,
+        ...needsVisitPatch,
+        ...(nextAreaHa !== undefined ? { area_ha: nextAreaHa } : {}),
+      });
+      if (!updated) return jsonRes({ error: "Plot not found" }, 404, setCookies);
+
+      if (parsed.data.needs_visit === true) {
+        await repo.addPlotEvent(user.id, {
+          plot_id: plotId,
+          event_type: "needs_visit",
+          title: "Plot marked for field visit",
+          message: parsed.data.needs_visit_note || "Development agent flagged this plot for follow-up.",
+          source: "agent",
+        });
+      }
+      return jsonRes({ plot: updated }, 200, setCookies);
     }
 
     if (sub === "snapshot" && method === "POST") {
-      const body = (await req.json().catch(() => ({}))) as { force?: boolean };
-      if (!body.force) {
-        const cached = await repo.getLatestSnapshot(user.id, plotId);
-        if (cached) return jsonRes({ snapshot: cached, cached: true }, 200, setCookies);
+      const body = (await req.json().catch(() => ({}))) as {
+        force?: boolean;
+        reanalyzePhoto?: boolean;
+      };
+      const existing = await repo.getLatestSnapshot(user.id, plotId);
+      if (!body.force && existing) {
+        return jsonRes({ snapshot: existing, cached: true }, 200, setCookies);
       }
 
       const { lat, lon } = getGeometryCentroid(plot.geometry);
@@ -346,23 +508,28 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         );
       }
 
-      let photoCues: PhotoCues | null = null;
-      const media = await repo.listPlotMedia(user.id, plotId);
-      const soilPhoto = media.find((m) => m.kind === "soil_photo" && m.storage_path);
-      if (soilPhoto) {
-        try {
-          const file = await repo.readPrivateFile(user.id, soilPhoto.storage_path);
-          if (file) {
-            photoCues = await createVisionProvider().analyzeSoilPhoto(file.buffer, file.mimeType);
+      let photoCues: PhotoCues | null = existing?.photo_cues ?? null;
+      if (!photoCues || body.reanalyzePhoto) {
+        const media = await repo.listPlotMedia(user.id, plotId);
+        const soilPhoto = media.find((m) => m.kind === "soil_photo" && m.storage_path);
+        if (soilPhoto) {
+          try {
+            const file = await repo.readPrivateFile(user.id, soilPhoto.storage_path);
+            if (file) {
+              photoCues = await createVisionProvider().analyzeSoilPhoto(
+                file.buffer,
+                file.mimeType
+              );
+            }
+          } catch {
+            photoCues = {
+              indicative: true,
+              colour: "Dark brown",
+              surface_condition: "Crumbly / tilled",
+              erosion_signs: "None visible",
+              confidence: "low",
+            };
           }
-        } catch {
-          photoCues = {
-            indicative: true,
-            colour: "Dark brown",
-            surface_condition: "Crumbly / tilled",
-            erosion_signs: "None visible",
-            confidence: "low",
-          };
         }
       }
 
@@ -380,6 +547,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       const body = await req.json();
       const parsed = PhotoCuesSchema.safeParse({ ...body, indicative: true });
       if (!parsed.success) return jsonRes({ error: "Invalid photo cues" }, 400, setCookies);
+      const cleanCues = sanitizePhotoCues(parsed.data);
       const existing = await repo.getLatestSnapshot(user.id, plotId);
       if (!existing) {
         const snapshot = await repo.saveSnapshot(user.id, {
@@ -387,11 +555,11 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           source: "manual-cues",
           depth: "0-20cm",
           properties: {},
-          photo_cues: parsed.data,
+          photo_cues: cleanCues,
         });
         return jsonRes({ snapshot }, 200, setCookies);
       }
-      const updated = await repo.updateSnapshotPhotoCues(user.id, plotId, parsed.data);
+      const updated = await repo.updateSnapshotPhotoCues(user.id, plotId, cleanCues);
       return jsonRes({ snapshot: updated }, 200, setCookies);
     }
 
@@ -399,13 +567,17 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       const body = await req.json().catch(() => ({}));
       const parsed = PlanReqSchema.safeParse(body);
       if (!parsed.success) return jsonRes({ error: "Invalid plan request" }, 400, setCookies);
-      const snapshot = await repo.getLatestSnapshot(user.id, plotId);
+      const [snapshot, harvests] = await Promise.all([
+        repo.getLatestSnapshot(user.id, plotId),
+        repo.listHarvests(user.id, plotId),
+      ]);
       const generated = generateSeasonPlan({
         plot,
         snapshot,
         season: parsed.data.season,
         year: parsed.data.year,
         language: parsed.data.language,
+        harvests,
       });
       const plan = await repo.savePlan(user.id, {
         plot_id: plotId,
@@ -415,6 +587,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         ranked_options: generated.ranked_options,
         recommendations: generated.recommendations,
         rules_version: generated.rules_version,
+        source_system: generated.source_system,
         validated: generated.validated,
       });
       return jsonRes({ plan }, 201, setCookies);
@@ -433,6 +606,18 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         language = langVal === "am" || langVal === "om" ? langVal : "en";
         const speech = createSpeechProvider();
         if (audio instanceof File && speech.isConfigured()) {
+          const { maxAudioBytes } = getCapLimits();
+          if (audio.size > maxAudioBytes) {
+            return jsonRes({ error: "Audio file too large" }, 413, setCookies);
+          }
+          const speechQuota = checkAndConsumeQuota("speech", user.id);
+          if (!speechQuota.allowed) {
+            return jsonRes(
+              { error: speechQuota.error, code: "USAGE_CAP_EXCEEDED", kind: "speech" },
+              429,
+              setCookies
+            );
+          }
           const buf = Buffer.from(await audio.arrayBuffer());
           const stt = await speech.transcribe(buf, audio.type || "audio/webm", language, "explain");
           question = stt.text;
@@ -449,10 +634,21 @@ export async function handleApiRequest(req: Request): Promise<Response> {
 
       if (!question) return jsonRes({ error: "Question is required" }, 400, setCookies);
 
-      const [snapshot, plan] = await Promise.all([
+      const llmQuota = checkAndConsumeQuota("llm", user.id);
+      if (!llmQuota.allowed) {
+        return jsonRes(
+          { error: llmQuota.error, code: "USAGE_CAP_EXCEEDED", kind: "llm", scope: llmQuota.scope },
+          429,
+          setCookies
+        );
+      }
+
+      const [snapshot, plan, harvests] = await Promise.all([
         repo.getLatestSnapshot(user.id, plotId),
         repo.getLatestPlan(user.id, plotId),
+        repo.listHarvests(user.id, plotId),
       ]);
+      const harvestSummary = summarizePlotHarvests(plot, harvests);
 
       const userMessage = await repo.addMessage(user.id, {
         plot_id: plotId,
@@ -465,6 +661,8 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         plot,
         snapshot,
         plan,
+        harvests,
+        harvestSummary,
         language,
         question,
       });
@@ -472,16 +670,19 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       let audioPath: string | null = null;
       const speech = createSpeechProvider();
       if (withAudio && speech.isConfigured()) {
-        try {
-          const tts = await speech.synthesize(answerText, language);
-          audioPath = await repo.savePrivateFile(
-            user.id,
-            `explain-${Date.now()}.wav`,
-            tts.audio,
-            tts.mimeType
-          );
-        } catch (err) {
-          console.warn("[explain] TTS synthesis skipped:", err);
+        const ttsQuota = checkAndConsumeQuota("speech", user.id);
+        if (ttsQuota.allowed) {
+          try {
+            const tts = await speech.synthesize(answerText, language);
+            audioPath = await repo.savePrivateFile(
+              user.id,
+              `explain-${Date.now()}.wav`,
+              tts.audio,
+              tts.mimeType
+            );
+          } catch (err) {
+            console.warn("[explain] TTS synthesis skipped:", err);
+          }
         }
       }
 
@@ -499,7 +700,8 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     if (sub === "harvest") {
       if (method === "GET") {
         const harvests = await repo.listHarvests(user.id, plotId);
-        return jsonRes({ harvests }, 200, setCookies);
+        const harvest_summary = summarizePlotHarvests(plot, harvests);
+        return jsonRes({ harvests, harvest_summary }, 200, setCookies);
       }
       if (method === "POST") {
         const parsed = HarvestCreateSchema.safeParse(await req.json());
@@ -520,7 +722,58 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           price_etb_per_quintal: parsed.data.price_etb_per_quintal,
           estimated_yield_quintal: parsed.data.estimated_yield_quintal ?? null,
         });
-        return jsonRes({ harvest }, 201, setCookies);
+        const allHarvests = await repo.listHarvests(user.id, plotId);
+        const harvest_summary = summarizePlotHarvests(plot, allHarvests);
+        return jsonRes({ harvest, harvest_summary }, 201, setCookies);
+      }
+    }
+
+    if (sub === "events") {
+      if (method === "GET") {
+        const events = await repo.listPlotEvents(user.id, plotId);
+        return jsonRes({ events }, 200, setCookies);
+      }
+      if (method === "POST") {
+        const parsed = CreatePlotEventSchema.safeParse(await req.json().catch(() => ({})));
+        if (!parsed.success) {
+          return jsonRes(
+            { error: parsed.error.issues[0]?.message || "Invalid plot event" },
+            400,
+            setCookies
+          );
+        }
+        const event = await repo.addPlotEvent(user.id, {
+          plot_id: plotId,
+          ...parsed.data,
+        });
+        return jsonRes({ event }, 201, setCookies);
+      }
+    }
+
+    if (sub === "feedback") {
+      if (method === "GET") {
+        const feedback = await repo.listFeedback(user.id, plotId);
+        return jsonRes({ feedback }, 200, setCookies);
+      }
+      if (method === "POST") {
+        const parsed = AdviceFeedbackCreateSchema.safeParse(await req.json().catch(() => ({})));
+        if (!parsed.success) {
+          return jsonRes(
+            { error: parsed.error.issues[0]?.message || "Invalid feedback" },
+            400,
+            setCookies
+          );
+        }
+        const entry = await repo.addFeedback(user.id, {
+          plot_id: plotId,
+          screen: parsed.data.screen,
+          helpful: parsed.data.helpful ?? null,
+          problem_report: parsed.data.problem_report ?? null,
+          language: parsed.data.language,
+          plan_id: parsed.data.plan_id ?? null,
+          message_id: parsed.data.message_id ?? null,
+        });
+        return jsonRes({ feedback: entry }, 201, setCookies);
       }
     }
   }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Loader2, Mic, Send, Square } from "lucide-react";
+import { AdviceFeedbackCard } from "@/components/AdviceFeedbackCard";
 import { useApp } from "@/components/AppContext";
 import { ListenButton } from "@/components/ListenButton";
 import type { Plot, PlotMessage } from "@/lib/types";
@@ -18,6 +19,7 @@ export default function ExplainPage() {
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
@@ -41,6 +43,7 @@ export default function ExplainPage() {
     const trimmed = q.trim();
     if (!trimmed || sending) return;
     setSending(true);
+    setError(null);
     setQuestion("");
 
     try {
@@ -55,7 +58,11 @@ export default function ExplainPage() {
           assistantMessage: PlotMessage;
         };
         setMessages((prev) => [...prev, data.userMessage, data.assistantMessage]);
+      } else {
+        setError("Could not get an answer. Please try again.");
       }
+    } catch {
+      setError("Network error. Please try again.");
     } finally {
       setSending(false);
     }
@@ -151,6 +158,15 @@ export default function ExplainPage() {
         >
           {dict.explain.quickChips.soilMean}
         </button>
+        <button
+          type="button"
+          onClick={() => askText(dict.explain.quickChips.harvestSummary)}
+          disabled={sending}
+          data-testid="chip-harvest-summary"
+          className="min-h-[44px] rounded-full border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-950"
+        >
+          {dict.explain.quickChips.harvestSummary}
+        </button>
       </div>
 
       {/* Transcript & Playback */}
@@ -187,6 +203,11 @@ export default function ExplainPage() {
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>{dict.app.loading}</span>
           </div>
+        )}
+        {error && (
+          <p role="alert" className="rounded-xl bg-rose-100 p-2.5 text-xs font-semibold text-rose-900">
+            {error}
+          </p>
         )}
       </div>
 
@@ -235,6 +256,12 @@ export default function ExplainPage() {
           </button>
         </div>
       </form>
+
+      <AdviceFeedbackCard
+        plotId={id}
+        screen="explain"
+        messageId={[...messages].reverse().find((m) => m.role === "assistant")?.id ?? null}
+      />
     </div>
   );
 }

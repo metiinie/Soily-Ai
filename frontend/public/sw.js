@@ -1,5 +1,5 @@
-const CACHE_NAME = "soily-shell-v1";
-const SHELL_URLS = ["/", "/login", "/manifest.json", "/icons/icon.svg"];
+const CACHE_NAME = "soily-shell-v2";
+const SHELL_URLS = ["/", "/login", "/plots/new", "/privacy", "/manifest.json", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -21,9 +21,37 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
+  // Cache-first for immutable Next static assets & icons (fast low-bandwidth repeat loads)
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request).then((res) => {
+            if (res.ok) {
+              const copy = res.clone();
+              void caches.open(CACHE_NAME).then((c) => c.put(request, copy));
+            }
+            return res;
+          })
+      )
+    );
+    return;
+  }
+
+  // Network-first with cache fallback for HTML pages
   event.respondWith(
-    fetch(request).catch(() => caches.match(request).then((res) => res || caches.match("/")))
+    fetch(request)
+      .then((res) => {
+        if (res.ok && request.mode === "navigate") {
+          const copy = res.clone();
+          void caches.open(CACHE_NAME).then((c) => c.put(request, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(request).then((res) => res || caches.match("/")))
   );
 });

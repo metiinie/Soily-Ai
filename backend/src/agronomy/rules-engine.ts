@@ -1,7 +1,10 @@
 import fs from "fs";
 import path from "path";
+import { z } from "zod";
+import { resolveEffectiveLastCrop } from "../analytics/harvest-analytics";
 import type {
   CropId,
+  HarvestRecord,
   Language,
   PlanRecommendation,
   Plot,
@@ -10,57 +13,187 @@ import type {
   SoilSnapshot,
 } from "../types";
 
-interface RuleEntry {
-  rule_id: string;
-  status: string;
-  condition: "always" | "low_oc" | "acidic_ph" | "same_last_crop" | "erosion_risk";
-  threshold?: number;
-  text: string;
-  reason_template: string;
-}
+const FertilizerSpecSchema = z.object({
+  product: z.string().min(1),
+  rate_kg_per_ha: z.number().nonnegative(),
+  timing: z.string().min(1),
+});
 
-interface CropSpec {
-  crop: CropId;
-  status: string;
-  display_names: Record<Language, string>;
-  suitability: {
-    ph_ideal_min: number;
-    ph_ideal_max: number;
-    ph_tolerable_min: number;
-    ph_tolerable_max: number;
-    preferred_textures: string[];
-    oc_min_g_kg: number;
-  };
-  rules: RuleEntry[];
-}
+const RuleEntrySchema = z.object({
+  rule_id: z.string().min(1),
+  status: z.string().min(1),
+  condition: z.enum([
+    "always",
+    "low_oc",
+    "acidic_ph",
+    "alkaline_ph",
+    "low_nitrogen",
+    "low_phosphorus",
+    "same_last_crop",
+    "erosion_risk",
+    "waterlogging",
+  ]),
+  threshold: z.number().optional(),
+  text: z.string().min(1),
+  reason_template: z.string().min(1),
+  fertilizer_package: z.array(FertilizerSpecSchema).optional(),
+});
 
-export interface AgronomyRulesFile {
-  rules_version: string;
-  validated: boolean;
-  source_note?: string;
-  crops: CropSpec[];
-}
+const CropSpecSchema = z.object({
+  crop: z.enum(["wheat", "maize", "tef", "sorghum"]),
+  status: z.string().min(1),
+  display_names: z.object({
+    en: z.string().min(1),
+    am: z.string().min(1),
+    om: z.string().min(1),
+  }),
+  suitability: z.object({
+    ph_ideal_min: z.number(),
+    ph_ideal_max: z.number(),
+    ph_tolerable_min: z.number(),
+    ph_tolerable_max: z.number(),
+    preferred_textures: z.array(z.string()),
+    oc_min_g_kg: z.number(),
+  }),
+  rules: z.array(RuleEntrySchema).min(1),
+});
 
-function resolveRulesPath(): string {
+export const AgronomyRulesSchema = z
+  .object({
+    rules_version: z.string().min(1),
+    validated: z.boolean(),
+    source_system: z.string().default("SAMPLE"),
+    source_note: z.string().optional(),
+    crops: z.array(CropSpecSchema).min(1),
+  })
+  .superRefine((data, ctx) => {
+    const seenCrops = new Set<string>();
+    const seenRuleIds = new Set<string>();
+
+    if (data.validated && data.source_system.trim().toUpperCase() === "SAMPLE") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["source_system"],
+        message: "Validated rules files cannot use source_system='SAMPLE'.",
+      });
+    }
+
+    data.crops.forEach((c, cIdx) => {
+      if (seenCrops.has(c.crop)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["crops", cIdx, "crop"],
+          message: `Duplicate crop entry: ${c.crop}`,
+        });
+      }
+      seenCrops.add(c.crop);
+
+      const s = c.suitability;
+      if (
+        !(
+          s.ph_tolerable_min <= s.ph_ideal_min &&
+          s.ph_ideal_min <= s.ph_ideal_max &&
+          s.ph_ideal_max <= s.ph_tolerable_max
+        )
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["crops", cIdx, "suitability"],
+          message: `Invalid pH range order for crop ${c.crop}.`,
+        });
+      }
+
+      if (data.validated && c.status.trim().toUpperCase() === "SAMPLE") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["crops", cIdx, "status"],
+          message: `Crop ${c.crop} still has status='SAMPLE' while validated=true.`,
+        });
+      }
+
+      c.rules.forEach((r, rIdx) => {
+        if (seenRuleIds.has(r.rule_id)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["crops", cIdx, "rules", rIdx, "rule_id"],
+            message: `Duplicate rule_id: ${r.rule_id}`,
+          });
+        }
+        seenRuleIds.add(r.rule_id);
+
+        if (data.validated && r.status.trim().toUpperCase() === "SAMPLE") {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["crops", cIdx, "rules", rIdx, "status"],
+            message: `Rule ${r.rule_id} still has status='SAMPLE' while validated=true.`,
+          });
+        }
+      });
+    });
+  });
+
+export type AgronomyRulesFile = z.infer<typeof AgronomyRulesSchema>;
+
+function resolveRulesPath(customPath?: string): string {
+  if (customPath) return customPath;
+  const envPath = process.env.SOILY_RULES_PATH || process.env.AGRONOMY_RULES_PATH;
+  if (envPath && envPath.trim()) {
+    const resolved = path.isAbsolute(envPath)
+      ? envPath
+      : path.resolve(process.cwd(), envPath.trim());
+    if (!fs.existsSync(resolved)) {
+      throw new Error(`Configured rules file not found at SOILY_RULES_PATH=${resolved}`);
+    }
+    return resolved;
+  }
   const fromCwd = path.join(process.cwd(), "data", "agronomy_rules.json");
   if (fs.existsSync(fromCwd)) return fromCwd;
   return path.resolve(__dirname, "..", "..", "data", "agronomy_rules.json");
 }
 
-export function loadAgronomyRules(): AgronomyRulesFile {
-  const raw = fs.readFileSync(resolveRulesPath(), "utf-8");
-  return JSON.parse(raw) as AgronomyRulesFile;
+export function loadAgronomyRules(customPath?: string): AgronomyRulesFile {
+  const filePath = resolveRulesPath(customPath);
+  let raw: string;
+  try {
+    raw = fs.readFileSync(filePath, "utf-8");
+  } catch (err) {
+    throw new Error(
+      `Failed to read agronomy rules file (${filePath}): ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(
+      `Invalid JSON in agronomy rules file (${filePath}): ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+  const parsed = AgronomyRulesSchema.safeParse(json);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((i) => `${i.path.join(".") || "root"}: ${i.message}`)
+      .join("; ");
+    throw new Error(`Invalid agronomy rules schema (${filePath}): ${issues}`);
+  }
+  return parsed.data;
 }
 
-export function getRulesMetadata(): {
+export function assertValidAgronomyRules(customPath?: string): AgronomyRulesFile {
+  return loadAgronomyRules(customPath);
+}
+
+export function getRulesMetadata(customPath?: string): {
   rules_version: string;
   validated: boolean;
+  source_system: string;
   source_note: string;
 } {
-  const rules = loadAgronomyRules();
+  const rules = loadAgronomyRules(customPath);
   return {
     rules_version: rules.rules_version,
     validated: Boolean(rules.validated),
+    source_system: rules.source_system || (rules.validated ? "VALIDATED" : "SAMPLE"),
     source_note: rules.source_note || "",
   };
 }
@@ -77,30 +210,42 @@ export function generateSeasonPlan(params: {
   season: Season;
   year: number;
   language?: Language;
+  harvests?: HarvestRecord[];
+  rulesPath?: string;
 }): {
   crop: CropId;
   ranked_options: RankedCropOption[];
   recommendations: PlanRecommendation[];
   rules_version: string;
+  source_system: string;
   validated: boolean;
 } {
-  const rulesFile = loadAgronomyRules();
-  const { plot, snapshot, season, language = "en" } = params;
+  const rulesFile = loadAgronomyRules(params.rulesPath);
+  const { plot, snapshot, season, language = "en", harvests = [] } = params;
 
   const phProp = snapshot?.properties.ph;
   const ocProp = snapshot?.properties.organic_carbon;
   const textureProp = snapshot?.properties.texture;
+  const nProp = snapshot?.properties.nitrogen;
+  const pProp = snapshot?.properties.phosphorus;
 
   const phVal = typeof phProp?.value === "number" ? phProp.value : null;
   const ocVal = typeof ocProp?.value === "number" ? ocProp.value : null;
+  const nVal = typeof nProp?.value === "number" ? nProp.value : null;
+  const pVal = typeof pProp?.value === "number" ? pProp.value : null;
   const textureVal = textureProp?.value ? String(textureProp.value) : "unknown";
-  const lastCrop = (plot.last_crop || "").trim();
+  // Plot-first memory: use latest recorded harvest crop when available, falling back to registration last_crop.
+  // Agronomic rules & thresholds themselves remain strictly data-driven and never auto-modified by harvest yields.
+  const lastCrop = resolveEffectiveLastCrop(plot, harvests);
   const problemsLower = (plot.problems || "").toLowerCase();
   const cuesText = snapshot?.photo_cues
     ? `${snapshot.photo_cues.surface_condition}, ${snapshot.photo_cues.erosion_signs}`
     : "";
   const hasErosion =
     /erosion|crust|wash|crack/i.test(cuesText) || /erosion|crust|striga/i.test(problemsLower);
+  const hasWaterlogging =
+    /waterlog|drainage|standing water/i.test(problemsLower) ||
+    textureVal.toLowerCase() === "clay";
 
   const ranked: RankedCropOption[] = rulesFile.crops.map((spec) => {
     let score = 50;
@@ -149,10 +294,14 @@ export function generateSeasonPlan(params: {
     const vars: Record<string, string | number> = {
       crop: spec.display_names[language] || spec.display_names.en,
       area_ha: plot.area_ha,
-      ph: phVal !== null ? phVal : "N/A",
+      ph: phVal !== null ? phVal : "unavailable",
       ph_conf: phProp?.confidence || "low",
-      oc: ocVal !== null ? ocVal : "N/A",
+      oc: ocVal !== null ? ocVal : "unavailable",
       oc_conf: ocProp?.confidence || "low",
+      n: nVal !== null ? nVal : "unavailable",
+      n_conf: nProp?.confidence || "low",
+      p: pVal !== null ? pVal : "unavailable",
+      p_conf: pProp?.confidence || "low",
       texture: textureVal,
       texture_conf: textureProp?.confidence || "low",
       last_crop: lastCrop || "none recorded",
@@ -167,13 +316,32 @@ export function generateSeasonPlan(params: {
         matches = true;
       } else if (r.condition === "acidic_ph" && phVal !== null && phVal < (r.threshold ?? 5.5)) {
         matches = true;
+      } else if (r.condition === "alkaline_ph" && phVal !== null && phVal > (r.threshold ?? 7.8)) {
+        matches = true;
+      } else if (r.condition === "low_nitrogen" && nVal !== null && nVal < (r.threshold ?? 1.5)) {
+        matches = true;
+      } else if (
+        r.condition === "low_phosphorus" &&
+        pVal !== null &&
+        pVal < (r.threshold ?? 15)
+      ) {
+        matches = true;
       } else if (r.condition === "same_last_crop" && sameLastCrop) {
         matches = true;
       } else if (r.condition === "erosion_risk" && hasErosion) {
         matches = true;
+      } else if (r.condition === "waterlogging" && hasWaterlogging) {
+        matches = true;
       }
 
       if (matches) {
+        const fertilizer_package = r.fertilizer_package?.map((item) => ({
+          product: item.product,
+          rate_kg_per_ha: item.rate_kg_per_ha,
+          plot_total_kg: Math.round(item.rate_kg_per_ha * plot.area_ha * 10) / 10,
+          timing: item.timing,
+        }));
+
         recs.push({
           rule_id: r.rule_id,
           status: r.status,
@@ -182,6 +350,7 @@ export function generateSeasonPlan(params: {
             ...vars,
             threshold: r.threshold ?? "",
           }),
+          ...(fertilizer_package && fertilizer_package.length > 0 ? { fertilizer_package } : {}),
         });
       }
     }
@@ -203,7 +372,7 @@ export function generateSeasonPlan(params: {
     ranked_options: ranked,
     recommendations: top.recommendations,
     rules_version: rulesFile.rules_version,
+    source_system: rulesFile.source_system || (rulesFile.validated ? "VALIDATED" : "SAMPLE"),
     validated: Boolean(rulesFile.validated),
   };
 }
-

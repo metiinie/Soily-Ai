@@ -3,10 +3,16 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, History, Wheat } from "lucide-react";
+import { ArrowLeft, BarChart3, CheckCircle2, CloudOff, History, Wheat } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { VoiceOrTextInput } from "@/components/VoiceOrTextInput";
-import type { HarvestRecord, Plot, Season, SeasonPlan } from "@/lib/types";
+import {
+  enqueueHarvestDraft,
+  isLikelyNetworkError,
+  listOfflineDrafts,
+  type OfflineDraft,
+} from "@/lib/offline-sync";
+import type { HarvestRecord, Plot, PlotHarvestSummary, Season, SeasonPlan } from "@/lib/types";
 
 export default function HarvestPage() {
   const { id } = useParams<{ id: string }>();
@@ -16,6 +22,7 @@ export default function HarvestPage() {
   const [plot, setPlot] = useState<Plot | null>(null);
   const [plan, setPlan] = useState<SeasonPlan | null>(null);
   const [harvests, setHarvests] = useState<HarvestRecord[]>([]);
+  const [harvestSummary, setHarvestSummary] = useState<PlotHarvestSummary | null>(null);
 
   const [yieldQ, setYieldQ] = useState("");
   const [totalCost, setTotalCost] = useState("");
@@ -26,7 +33,22 @@ export default function HarvestPage() {
 
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
+  const [savedOffline, setSavedOffline] = useState(false);
+  const [pendingDrafts, setPendingDrafts] = useState<OfflineDraft[]>([]);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loadDrafts = () => {
+      setPendingDrafts(
+        listOfflineDrafts().filter(
+          (d) => d.kind === "record_harvest" && d.payload.plot_id === id
+        )
+      );
+    };
+    loadDrafts();
+    window.addEventListener("soily-drafts-changed", loadDrafts);
+    return () => window.removeEventListener("soily-drafts-changed", loadDrafts);
+  }, [id]);
 
   useEffect(() => {
     fetch(`/api/plots/${id}`, { cache: "no-store" })
@@ -40,10 +62,12 @@ export default function HarvestPage() {
             plot: Plot;
             plan: SeasonPlan | null;
             harvests: HarvestRecord[];
+            harvest_summary?: PlotHarvestSummary;
           };
           setPlot(data.plot);
           setPlan(data.plan);
           setHarvests(data.harvests || []);
+          setHarvestSummary(data.harvest_summary ?? null);
           if (data.plan) {
             setCrop(data.plan.crop);
             setSeason(data.plan.season);
@@ -67,34 +91,62 @@ export default function HarvestPage() {
     }
 
     const est = estYieldQ.trim() ? parseFloat(estYieldQ) : null;
+    const harvestBody = {
+      season,
+      year: new Date().getFullYear(),
+      crop,
+      yield_quintal: y,
+      total_cost_etb: c,
+      price_etb_per_quintal: p,
+      estimated_yield_quintal: est !== null && !Number.isNaN(est) ? est : null,
+    };
 
     setSaving(true);
+    setSavedOffline(false);
     try {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        enqueueHarvestDraft({ plot_id: id, plot_name: plot?.name, ...harvestBody });
+        setYieldQ("");
+        setTotalCost("");
+        setPricePerQ("");
+        setEstYieldQ("");
+        setSavedOffline(true);
+        return;
+      }
+
       const res = await fetch(`/api/plots/${id}/harvest`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          season,
-          year: new Date().getFullYear(),
-          crop,
-          yield_quintal: y,
-          total_cost_etb: c,
-          price_etb_per_quintal: p,
-          estimated_yield_quintal: est !== null && !Number.isNaN(est) ? est : null,
-        }),
+        body: JSON.stringify(harvestBody),
       });
-      const data = (await res.json()) as { harvest?: HarvestRecord; error?: string };
+      const data = (await res.json()) as {
+        harvest?: HarvestRecord;
+        harvest_summary?: PlotHarvestSummary;
+        error?: string;
+      };
       if (!res.ok || !data.harvest) {
         setError(data.error || "Could not save harvest");
         return;
       }
 
       setHarvests((prev) => [data.harvest!, ...prev]);
+      if (data.harvest_summary) setHarvestSummary(data.harvest_summary);
       setYieldQ("");
       setTotalCost("");
       setPricePerQ("");
       setEstYieldQ("");
       setSavedBanner(true);
+    } catch (err) {
+      if (isLikelyNetworkError(err)) {
+        enqueueHarvestDraft({ plot_id: id, plot_name: plot?.name, ...harvestBody });
+        setYieldQ("");
+        setTotalCost("");
+        setPricePerQ("");
+        setEstYieldQ("");
+        setSavedOffline(true);
+      } else {
+        setError("Network error saving harvest");
+      }
     } finally {
       setSaving(false);
     }
@@ -206,6 +258,16 @@ export default function HarvestPage() {
           </p>
         )}
 
+        {savedOffline && (
+          <p
+            data-testid="harvest-offline-saved"
+            className="flex items-center gap-2 rounded-xl bg-amber-100 border border-amber-300 p-3 text-xs font-bold text-amber-950"
+          >
+            <CloudOff className="h-4 w-4 shrink-0" />
+            <span>{dict.app.savedOfflineBanner}</span>
+          </p>
+        )}
+
         <button
           type="submit"
           disabled={saving}
@@ -216,6 +278,38 @@ export default function HarvestPage() {
           <span>{saving ? dict.app.loading : dict.harvest.saveHarvest}</span>
         </button>
       </form>
+
+      {/* Plot Harvest Analytics */}
+      {harvestSummary && harvestSummary.record_count > 0 && (
+        <section
+          data-testid="harvest-analytics-card"
+          className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 space-y-2.5"
+        >
+          <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-950">
+            <BarChart3 className="h-4 w-4 text-amber-800" />
+            <span>{dict.harvest.analyticsTitle}</span>
+          </h2>
+          <div className="grid grid-cols-3 gap-2 text-xs">
+            <div className="rounded-xl bg-white p-2.5 border border-amber-200/80">
+              <p className="text-[11px] text-stone-600">{dict.harvest.seasonsRecorded}</p>
+              <p className="font-extrabold text-stone-900">{harvestSummary.record_count}</p>
+            </div>
+            <div className="rounded-xl bg-white p-2.5 border border-amber-200/80">
+              <p className="text-[11px] text-stone-600">{dict.harvest.avgYieldPerHa}</p>
+              <p className="font-extrabold text-emerald-900">
+                {harvestSummary.averages.avg_yield_q_per_ha ?? 0} q/ha
+              </p>
+            </div>
+            <div className="rounded-xl bg-white p-2.5 border border-amber-200/80">
+              <p className="text-[11px] text-stone-600">{dict.harvest.totalNet}</p>
+              <p className="font-extrabold text-stone-900">
+                {harvestSummary.totals.total_net_etb.toLocaleString()} ETB
+              </p>
+            </div>
+          </div>
+          <p className="text-[11px] text-amber-950/80">{dict.harvest.analyticsOnlyNote}</p>
+        </section>
+      )}
 
       {/* Plot History Timeline */}
       <section
@@ -236,7 +330,31 @@ export default function HarvestPage() {
           </div>
         )}
 
-        {harvests.length === 0 ? (
+        {pendingDrafts.length > 0 && (
+          <div className="space-y-2">
+            {pendingDrafts.map((d) =>
+              d.kind === "record_harvest" ? (
+                <div
+                  key={d.id}
+                  data-testid={`harvest-draft-${d.id}`}
+                  className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs space-y-1"
+                >
+                  <div className="flex items-center justify-between font-extrabold text-amber-950">
+                    <span>
+                      {d.payload.season} {d.payload.year} · {d.payload.crop}
+                    </span>
+                    <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px]">
+                      {dict.harvest.pendingSyncBadge}
+                    </span>
+                  </div>
+                  <p className="text-stone-700">{d.payload.yield_quintal} q</p>
+                </div>
+              ) : null
+            )}
+          </div>
+        )}
+
+        {harvests.length === 0 && pendingDrafts.length === 0 ? (
           <p className="text-xs text-stone-500">{dict.harvest.noHistory}</p>
         ) : (
           <div className="space-y-2.5 border-l-2 border-emerald-300 pl-3">

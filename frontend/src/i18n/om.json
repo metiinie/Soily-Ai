@@ -5,7 +5,7 @@
   },
   "app": {
     "name": "Soily",
-    "tagline": "Gargaaraa biyyoo fi karoora waqtii",
+    "tagline": "Deeggaraa murtoo qonnaa sadarkaa maasii",
     "demoBanner": "Qajeelfama yaalii — kan hin mirkanoofne (NEEDS NATIVE REVIEW)",
     "zeroKeyMode": "Haala yaalii naannoo",
     "loading": "Fe'amaa jira...",
@@ -17,7 +17,15 @@
     "listen": "Dhaggeeffadhu",
     "listening": "Sagaleen taphachaa jira...",
     "signOut": "Ba'i",
-    "offlineNotice": "Haala daataa xiqqaa"
+    "offlineNotice": "Haala daataa xiqqaa",
+    "privacyLink": "Eeyyamaa fi Iccitii",
+    "syncOnline": "Sarara irra",
+    "syncOffline": "Sarara ala",
+    "syncPending": "qabiyyee ergamuuf eegaa jiru",
+    "syncing": "Ergaa jira...",
+    "syncNow": "Amma ergi",
+    "syncDone": "Hundi ergameera",
+    "savedOfflineBanner": "Sarara ala olkaa'ameera. Yeroo intarneetiin jiru ofumaan ergama."
   },
   "auth": {
     "title": "Gara Soily seeni",
@@ -46,7 +54,12 @@
     "lastCropLabel": "Midhaan darbe",
     "openPlot": "Maasii Bani",
     "explainShort": "Maaliif?",
-    "harvestShort": "Oomisha"
+    "harvestShort": "Oomisha",
+    "searchPlaceholder": "Qonnaan bulaa, ganda ykn maasii barbaadi...",
+    "filterAll": "Maasii hunda",
+    "filterNeedsVisit": "Daawwii barbaada",
+    "needsVisitBadge": "Daawwii barbaada",
+    "pendingDraftsTitle": "Qabiyyee Sarara Ala Olkaa'aman"
   },
   "register": {
     "title": "Maasii Galmeessi",
@@ -77,7 +90,19 @@
     "micHoldOrTap": "Dubbachuuf maayikii tuqi",
     "stopRecording": "Waraabuu dhaabi",
     "typeFallback": "Ykn deebii kee barreessi",
-    "submitPlot": "Maasii Olkaa'ii Odeeffannoo Biyyoo Argadhu"
+    "submitPlot": "Maasii Olkaa'ii Odeeffannoo Biyyoo Argadhu",
+    "roleFarmerBanner": "Maasii kee galmeessaa jirta",
+    "roleAgentBanner": "Hojjetaa Misoomaa: qonnaan bulaaf galmeessi",
+    "modePin": "Tuqaa",
+    "modeBoundary": "Daangaa",
+    "undoCorner": "Deebisi",
+    "cornersCount": "goleewwan",
+    "boundaryNeedMore": "Goleewwan 3+ tuqi",
+    "retakePhoto": "Irra deebi'i",
+    "removePhoto": "Haqi",
+    "voiceRecorded": "Sagaleen olkaa'ameera",
+    "playVoice": "Taphachiisi",
+    "registeredContextTitle": "Deebii Maasii"
   },
   "snapshot": {
     "title": "Haala Biyyoo",
@@ -106,6 +131,8 @@
     "cueColour": "Halluu irra keessaa",
     "cueSurface": "Haala irra keessaa",
     "cueErosion": "Mallattoo dhiqama biyyoo",
+    "cueConfidence": "Amanamummaa mallattoo",
+    "coordLabel": "Tuqaa GIS",
     "saveCues": "Mallattoolee haaromsi"
   },
   "plan": {
@@ -125,7 +152,8 @@
     "subtitle": "Waa'ee biyyoo ykn karoora waqtii kee Afaan Oromoo, Amaariffa ykn Ingiliffaan gaafadhu.",
     "quickChips": {
       "whyCrop": "Midhaan kun maaliif filatame?",
-      "soilMean": "Bu'aan biyyoo koo maal jechuu dha?"
+      "soilMean": "Bu'aan biyyoo koo maal jechuu dha?",
+      "harvestSummary": "Oomishni koo duraa maal agarsiisa?"
     },
     "inputPlaceholder": "Waa'ee maasii kee gaaffii barreessi...",
     "send": "Gaafadhu",
@@ -146,6 +174,45 @@
     "noHistory": "Galmeen oomishaa hin jiru.",
     "actualVsEst": "Dhugaa vs Tilmaama",
     "grossRevenue": "Galii tilmaamame",
-    "netReturn": "Bu'aa qulqulluu"
+    "netReturn": "Bu'aa qulqulluu",
+    "analyticsTitle": "Xiinxala Oomisha Maasii",
+    "seasonsRecorded": "Waqtiilee galmaa'an",
+    "avgYieldPerHa": "Giddugaleessa / ha",
+    "totalNet": "Bu'aa waliigalaa",
+    "analyticsOnlyNote": "Xiinxalaa fi duubdeebii mirkanaa'eef qofa — seerri qonnaa oomisha muraasaan ofumaan hin jijjiiramu.",
+    "pendingSyncBadge": "Ergaa eegaa jira"
+  },
+  "agent": {
+    "editDetails": "Maasii fi Qonnaan Bulaa Gulaali",
+    "saveChanges": "Jijjiirama Olkaa'i",
+    "markNeedsVisit": "Daawwii Barbaada Jedhi",
+    "clearNeedsVisit": "Mallattoo Daawwii Haqi",
+    "visitNotePlaceholder": "Yaadannoo gabaabaa (filannoo)...",
+    "rerunSnapshotPlan": "Biyyoo fi Karoora Irra Deebi'i"
+  },
+  "feedback": {
+    "title": "Yaada Gorsa Kanaa",
+    "wasHelpful": "Gorsi kun gargaaree jiraa?",
+    "yes": "Eeyyee, ni gargaara",
+    "no": "Hin gargaarre",
+    "reportProblem": "Rakkoo gabaasi",
+    "problemPlaceholder": "Maalitu dogoggora ykn ifa miti?",
+    "submit": "Gabaasa ergi",
+    "saved": "Galatoomi — yaadni kee olkaa'ameera."
+  },
+  "privacy": {
+    "title": "Eeyyamaa fi Iccitii",
+    "intro": "Soily odeeffannoo qonnaa kee dhuunfaan olkaa'a. Galmeen hundi eegumsa sadarkaa tarreen (RLS) kan eegamu yoo ta'u, si ykn hojjetaa misoomaa kee qofatu arga.",
+    "whatWeKeepTitle": "Maal olkaa'na",
+    "whatWeKeepBody": "Maqaa qonnaan bulaa, ganda ykn aanaa, yeroo eeyyamaa, bakka ykn daangaa maasii, suuraa biyyoo (mallattoo mul'atuuf qofa), deebii sagalee/barreeffamaa, gaaffilee fi galmee oomishaa kuntaalaa fi qarshiidhaan.",
+    "whoSeesTitle": "Eenyutu arga",
+    "whoSeesBody": "Herrega seename qofa (fi hojjettoota deeggarsa teeknikaa Soily hayyamamaniif). Odeeffannoon qonnaan bulaa gonkumaa hin gurguramu.",
+    "withdrawTitle": "Akkamitti haquun danda'ama",
+    "withdrawBody": "Yeroo kamittuu qabduu armaan gadii tuquun ykn hojjetaa misoomaa kee gaafachuun eeyyama kee haqtee odeeffannoo hundaa balleessuu dandeessa.",
+    "recordedConsentsTitle": "Eeyyama Qonnaan Bultootaa Galmaa'an",
+    "noFarmers": "Eeyyama galmaa'e ilaaluuf jalqaba seeni.",
+    "consentedAt": "Yeroo eeyyamame",
+    "withdrawBtn": "Haqi fi Balleessi",
+    "withdrawConfirm": "Qonnaan bulaa kanaa fi maasii, suuraa fi galmee oomishaa isaa hunda balleessuu barbaaddaa?"
   }
 }

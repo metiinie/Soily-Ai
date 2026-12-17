@@ -4,6 +4,10 @@ const ISDA_BASE = "https://api.isda-africa.com";
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
 
+export function clearIsdaTokenCache(): void {
+  cachedToken = null;
+}
+
 interface IsdaValueEntry {
   value?: { value?: number; unit?: string };
   uncertainty?: Array<{ lower_bound?: number; upper_bound?: number; confidence_interval?: string }>;
@@ -14,8 +18,8 @@ interface IsdaResponse {
   property?: Record<string, IsdaValueEntry[]>;
 }
 
-async function getIsdaToken(): Promise<string> {
-  if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) {
+async function getIsdaToken(forceRefresh = false): Promise<string> {
+  if (!forceRefresh && cachedToken && cachedToken.expiresAt > Date.now() + 60_000) {
     return cachedToken.token;
   }
 
@@ -76,22 +80,47 @@ function extractEntry(entries?: IsdaValueEntry[]): {
 export class IsdaSoilProvider implements SoilProvider {
   readonly name = "isdasoil";
 
-  async getSoilSnapshot(lat: number, lon: number): Promise<SoilSnapshotPayload> {
+  async getAvailableLayers(): Promise<unknown> {
     const token = await getIsdaToken();
+    const res = await fetch(`${ISDA_BASE}/isdasoil/v2/layers`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) {
+      throw new Error(`iSDAsoil layers failed (${res.status})`);
+    }
+    return res.json();
+  }
 
+  async getSoilSnapshot(lat: number, lon: number): Promise<SoilSnapshotPayload> {
     const params = new URLSearchParams({
       lat: String(lat),
       lon: String(lon),
       depth: "0-20cm",
     });
 
-    const res = await fetch(`${ISDA_BASE}/isdasoil/v2/soilproperty?${params.toString()}`, {
+    let token = await getIsdaToken();
+    let res = await fetch(`${ISDA_BASE}/isdasoil/v2/soilproperty?${params.toString()}`, {
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/json",
       },
       signal: AbortSignal.timeout(15_000),
     });
+
+    if (res.status === 401) {
+      token = await getIsdaToken(true);
+      res = await fetch(`${ISDA_BASE}/isdasoil/v2/soilproperty?${params.toString()}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        signal: AbortSignal.timeout(15_000),
+      });
+    }
 
     if (!res.ok) {
       throw new Error(`iSDAsoil request failed (${res.status})`);
@@ -106,7 +135,7 @@ export class IsdaSoilProvider implements SoilProvider {
     const sand = extractEntry(prop.sand_content);
     const silt = extractEntry(prop.silt_content);
     const nitrogen = extractEntry(prop.nitrogen_total);
-    const phosphorus = extractEntry(prop.phosphorous_extractable);
+    const phosphorus = extractEntry(prop.phosphorus_extractable ?? prop.phosphorous_extractable);
     const potassium = extractEntry(prop.potassium_extractable);
 
     if (!ph && !oc && !clay) {
@@ -195,5 +224,3 @@ export class IsdaSoilProvider implements SoilProvider {
     };
   }
 }
-
-

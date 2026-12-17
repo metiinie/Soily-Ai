@@ -11,16 +11,33 @@ import {
   Check,
   AlertCircle,
   Eye,
+  Pencil,
+  Flag,
 } from "lucide-react";
+import { AdviceFeedbackCard } from "@/components/AdviceFeedbackCard";
 import { useApp } from "@/components/AppContext";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
 import { DemoGuidanceBanner } from "@/components/DemoGuidanceBanner";
 import { ListenButton } from "@/components/ListenButton";
-import type { PhotoCues, Plot, PlotMedia, Season, SeasonPlan, SoilSnapshot } from "@/lib/types";
+import { getGeometryCentroid } from "@/lib/geo";
+import type {
+  Confidence,
+  PhotoCues,
+  Plot,
+  PlotMedia,
+  Season,
+  SeasonPlan,
+  SoilSnapshot,
+} from "@/lib/types";
 
 const COLOUR_OPTIONS = ["Dark brown", "Reddish brown", "Dark grey / black", "Light brown / sandy"];
 const SURFACE_OPTIONS = ["Crumbly / tilled", "Slightly crusted", "Cloddy / cracking", "Hard / compacted"];
 const EROSION_OPTIONS = ["None visible", "Mild sheet wash", "Rills or gullies", "Surface cracks when dry"];
+
+function withCurrentOption(options: string[], current: string): string[] {
+  if (!current || options.includes(current)) return options;
+  return [current, ...options];
+}
 
 export default function PlotDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -47,6 +64,18 @@ export default function PlotDetailPage() {
   });
   const [savingCues, setSavingCues] = useState(false);
   const [cuesSaved, setCuesSaved] = useState(false);
+
+  // Agent edit & needs-visit state
+  const [showEditPanel, setShowEditPanel] = useState(false);
+  const [editPlotName, setEditPlotName] = useState("");
+  const [editAreaHa, setEditAreaHa] = useState("");
+  const [editLastCrop, setEditLastCrop] = useState("");
+  const [editInputsUsed, setEditInputsUsed] = useState("");
+  const [editProblems, setEditProblems] = useState("");
+  const [editFarmerName, setEditFarmerName] = useState("");
+  const [editVillage, setEditVillage] = useState("");
+  const [visitNote, setVisitNote] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const fetchSnapshot = useCallback(
     async (force = false) => {
@@ -100,6 +129,13 @@ export default function PlotDetailPage() {
     [id, language]
   );
 
+  const handleRefreshSnapshot = async () => {
+    const updated = await fetchSnapshot(true);
+    if (updated) {
+      await generatePlan(season);
+    }
+  };
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -118,6 +154,14 @@ export default function PlotDetailPage() {
         };
         if (!active) return;
         setPlot(data.plot);
+        setEditPlotName(data.plot.name);
+        setEditAreaHa(String(data.plot.area_ha));
+        setEditLastCrop(data.plot.last_crop || "");
+        setEditInputsUsed(data.plot.inputs_used || "");
+        setEditProblems(data.plot.problems || "");
+        setEditFarmerName(data.plot.farmer_name || "");
+        setEditVillage(data.plot.village_or_woreda || "");
+        setVisitNote(data.plot.needs_visit_note || "");
         setMedia(data.media || []);
 
         let activeSnap = data.snapshot;
@@ -156,9 +200,85 @@ export default function PlotDetailPage() {
         const data = (await res.json()) as { snapshot: SoilSnapshot };
         setSnapshot(data.snapshot);
         setCuesSaved(true);
+        await generatePlan(season);
       }
     } finally {
       setSavingCues(false);
+    }
+  };
+
+  const handleToggleNeedsVisit = async () => {
+    if (!plot) return;
+    setSavingEdit(true);
+    try {
+      const nextFlag = !plot.needs_visit;
+      const res = await fetch(`/api/plots/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          needs_visit: nextFlag,
+          needs_visit_note: nextFlag ? visitNote.trim() || null : null,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { plot: Plot };
+        setPlot(data.plot);
+      }
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleSavePlotAndFarmer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!plot) return;
+    const areaNum = parseFloat(editAreaHa);
+    if (Number.isNaN(areaNum) || areaNum <= 0) return;
+    setSavingEdit(true);
+    try {
+      const [plotRes, farmerRes] = await Promise.all([
+        fetch(`/api/plots/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: editPlotName,
+            area_ha: areaNum,
+            last_crop: editLastCrop,
+            inputs_used: editInputsUsed,
+            problems: editProblems,
+          }),
+        }),
+        plot.farmer_id && editFarmerName.trim()
+          ? fetch(`/api/farmers/${plot.farmer_id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                name: editFarmerName.trim(),
+                village_or_woreda: editVillage.trim(),
+              }),
+            })
+          : Promise.resolve(null),
+      ]);
+
+      if (plotRes.ok) {
+        const pData = (await plotRes.json()) as { plot: Plot };
+        let nextPlot = pData.plot;
+        if (farmerRes && farmerRes.ok) {
+          const fData = (await farmerRes.json()) as {
+            farmer: { name: string; village_or_woreda: string };
+          };
+          nextPlot = {
+            ...nextPlot,
+            farmer_name: fData.farmer.name,
+            village_or_woreda: fData.farmer.village_or_woreda,
+          };
+        }
+        setPlot(nextPlot);
+        setShowEditPanel(false);
+        await generatePlan(season);
+      }
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -175,6 +295,8 @@ export default function PlotDetailPage() {
   }
 
   const soilPhoto = media.find((m) => m.kind === "soil_photo" && m.storage_path);
+  const voiceAnswers = media.filter((m) => m.kind === "voice_answer");
+  const centroid = getGeometryCentroid(plot.geometry);
   const propKeys = [
     "ph",
     "organic_carbon",
@@ -191,8 +313,9 @@ export default function PlotDetailPage() {
     ? `${plot.name}. Soil pH ${snapshot.properties.ph?.value ?? "unknown"} (${snapshot.properties.ph?.confidence ?? "low"} confidence). Organic carbon ${snapshot.properties.organic_carbon?.value ?? "unknown"} ${snapshot.properties.organic_carbon?.unit ?? ""}. Texture ${snapshot.properties.texture?.value ?? "unknown"}.`
     : "";
 
+  const topCropDisplayName = plan?.ranked_options?.[0]?.display_name || plan?.crop || "";
   const planSpeechText = plan
-    ? `${plan.season} ${plan.year}. Best match: ${plan.crop}. ${plan.recommendations[0]?.text ?? ""} ${plan.recommendations[0]?.reason ?? ""}`
+    ? `${plan.season} ${plan.year}. ${dict.plan.topPick}: ${topCropDisplayName}. ${plan.recommendations[0]?.text ?? ""} ${plan.recommendations[0]?.reason ?? ""}`
     : "";
 
   return (
@@ -235,6 +358,219 @@ export default function PlotDetailPage() {
         </Link>
       </div>
 
+      {/* Agent Tools: Edit Farmer/Plot, Re-run Snapshot & Plan, Mark Needs Visit */}
+      <section className="rounded-2xl border border-stone-200 bg-white p-3.5 space-y-2.5">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowEditPanel((v) => !v)}
+            data-testid="edit-plot-farmer-btn"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-stone-300 bg-stone-50 px-3 text-xs font-bold text-stone-800"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            <span>{dict.agent.editDetails}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleRefreshSnapshot()}
+            disabled={fetchingSnapshot || generatingPlan}
+            data-testid="rerun-soil-plan-btn"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-stone-300 bg-stone-50 px-3 text-xs font-bold text-stone-800"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${fetchingSnapshot ? "animate-spin" : ""}`} />
+            <span>{dict.agent.rerunSnapshotPlan}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleToggleNeedsVisit()}
+            disabled={savingEdit}
+            data-testid="needs-visit-btn"
+            className={`flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
+              plot.needs_visit
+                ? "border-rose-700 bg-rose-700 text-white"
+                : "border-rose-300 bg-rose-50 text-rose-900"
+            }`}
+          >
+            <Flag className="h-3.5 w-3.5" />
+            <span>
+              {plot.needs_visit ? dict.agent.clearNeedsVisit : dict.agent.markNeedsVisit}
+            </span>
+          </button>
+        </div>
+
+        {!plot.needs_visit && (
+          <input
+            type="text"
+            value={visitNote}
+            onChange={(e) => setVisitNote(e.target.value)}
+            placeholder={dict.agent.visitNotePlaceholder}
+            data-testid="needs-visit-note-input"
+            className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-3 text-xs"
+          />
+        )}
+
+        {plot.needs_visit && plot.needs_visit_note && (
+          <p className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-900">
+            {dict.home.needsVisitBadge}: {plot.needs_visit_note}
+          </p>
+        )}
+
+        {showEditPanel && (
+          <form onSubmit={handleSavePlotAndFarmer} className="space-y-2 border-t border-stone-200 pt-3">
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700">
+                  {dict.register.farmerName}
+                </label>
+                <input
+                  type="text"
+                  value={editFarmerName}
+                  onChange={(e) => setEditFarmerName(e.target.value)}
+                  data-testid="edit-farmer-name"
+                  className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700">
+                  {dict.register.villageOrWoreda}
+                </label>
+                <input
+                  type="text"
+                  value={editVillage}
+                  onChange={(e) => setEditVillage(e.target.value)}
+                  data-testid="edit-farmer-village"
+                  className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700">
+                  {dict.register.plotName}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editPlotName}
+                  onChange={(e) => setEditPlotName(e.target.value)}
+                  data-testid="edit-plot-name"
+                  className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700">
+                  {dict.register.areaLabel}
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={editAreaHa}
+                  onChange={(e) => setEditAreaHa(e.target.value)}
+                  data-testid="edit-plot-area"
+                  className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5 text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-stone-700">
+                {dict.register.qLastCrop}
+              </label>
+              <input
+                type="text"
+                value={editLastCrop}
+                onChange={(e) => setEditLastCrop(e.target.value)}
+                data-testid="edit-plot-last-crop"
+                className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5 text-sm"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700">
+                  {dict.register.qInputsUsed}
+                </label>
+                <input
+                  type="text"
+                  value={editInputsUsed}
+                  onChange={(e) => setEditInputsUsed(e.target.value)}
+                  className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700">
+                  {dict.register.qProblems}
+                </label>
+                <input
+                  type="text"
+                  value={editProblems}
+                  onChange={(e) => setEditProblems(e.target.value)}
+                  className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5 text-sm"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingEdit}
+              data-testid="save-plot-farmer-btn"
+              className="min-h-[44px] w-full rounded-xl bg-emerald-800 px-3 text-xs font-extrabold text-white"
+            >
+              {savingEdit ? dict.app.loading : dict.agent.saveChanges}
+            </button>
+          </form>
+        )}
+      </section>
+
+      {/* Phase 1 Registered Field Answers */}
+      {(plot.last_crop || plot.inputs_used || plot.problems || voiceAnswers.length > 0) && (
+        <section
+          data-testid="registered-context-card"
+          className="rounded-2xl border border-stone-200 bg-white p-3.5 space-y-2 shadow-xs text-xs"
+        >
+          <h2 className="text-xs font-extrabold uppercase tracking-wide text-stone-600">
+            {dict.register.registeredContextTitle}
+          </h2>
+          <div className="grid grid-cols-1 gap-1.5 text-stone-800">
+            {plot.last_crop && (
+              <p>
+                <span className="font-bold">{dict.register.qLastCrop}:</span> {plot.last_crop}
+              </p>
+            )}
+            {plot.inputs_used && (
+              <p>
+                <span className="font-bold">{dict.register.qInputsUsed}:</span>{" "}
+                {plot.inputs_used}
+              </p>
+            )}
+            {plot.problems && (
+              <p>
+                <span className="font-bold">{dict.register.qProblems}:</span> {plot.problems}
+              </p>
+            )}
+          </div>
+          {voiceAnswers.some((v) => v.storage_path) && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {voiceAnswers
+                .filter((v) => v.storage_path)
+                .map((v) => (
+                  <audio
+                    key={v.id}
+                    controls
+                    preload="none"
+                    src={`/api/media/${v.storage_path}`}
+                    className="h-8 max-w-full"
+                  />
+                ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* M3: Soil Snapshot */}
       <section
         data-testid="soil-snapshot-card"
@@ -247,13 +583,17 @@ export default function PlotDetailPage() {
               {dict.snapshot.depthLabel}
               {snapshot ? ` · ${dict.snapshot.sourceLabel}: ${snapshot.source}` : ""}
             </p>
+            <p className="text-[11px] font-mono text-stone-500">
+              {dict.snapshot.coordLabel}: {centroid.lat.toFixed(4)}, {centroid.lon.toFixed(4)}
+            </p>
           </div>
           <div className="flex items-center gap-2">
             {snapshot && <ListenButton text={snapshotSpeechText} />}
             <button
               type="button"
-              onClick={() => fetchSnapshot(true)}
+              onClick={handleRefreshSnapshot}
               disabled={fetchingSnapshot}
+              data-testid="refresh-snapshot-btn"
               className="flex min-h-[44px] items-center gap-1 rounded-xl border border-stone-300 bg-stone-50 px-3 text-xs font-bold text-stone-800"
             >
               <RefreshCw className={`h-4 w-4 ${fetchingSnapshot ? "animate-spin" : ""}`} />
@@ -299,6 +639,11 @@ export default function PlotDetailPage() {
                     <p className="text-base font-extrabold text-stone-950">
                       {prop.value}{" "}
                       <span className="text-xs font-medium text-stone-600">{prop.unit}</span>
+                      {typeof prop.uncertainty === "number" && (
+                        <span className="ml-1.5 text-[11px] font-normal text-stone-500">
+                          (±{prop.uncertainty})
+                        </span>
+                      )}
                     </p>
                   </div>
                   <ConfidenceBadge confidence={prop.confidence} />
@@ -309,15 +654,23 @@ export default function PlotDetailPage() {
         )}
 
         {/* Photo cues (indicative only, no nutrient numbers) */}
-        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
+        <div
+          data-testid="photo-cues-card"
+          className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-stone-900">
               <Eye className="h-4 w-4 text-amber-700" />
               <span>{dict.snapshot.cuesTitle}</span>
             </h3>
-            <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-950">
-              Indicative
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-950">
+                Indicative
+              </span>
+              <span data-testid="photo-cues-confidence">
+                <ConfidenceBadge confidence={cues.confidence} />
+              </span>
+            </div>
           </div>
           <p className="text-[11px] font-semibold text-amber-900">
             {dict.snapshot.indicativeBadge}
@@ -340,9 +693,10 @@ export default function PlotDetailPage() {
               <select
                 value={cues.colour}
                 onChange={(e) => setCues((c) => ({ ...c, colour: e.target.value }))}
+                data-testid="cue-colour-select"
                 className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-white px-2.5 text-sm"
               >
-                {COLOUR_OPTIONS.map((opt) => (
+                {withCurrentOption(COLOUR_OPTIONS, cues.colour).map((opt) => (
                   <option key={opt} value={opt}>
                     {opt}
                   </option>
@@ -357,9 +711,10 @@ export default function PlotDetailPage() {
               <select
                 value={cues.surface_condition}
                 onChange={(e) => setCues((c) => ({ ...c, surface_condition: e.target.value }))}
+                data-testid="cue-surface-select"
                 className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-white px-2.5 text-sm"
               >
-                {SURFACE_OPTIONS.map((opt) => (
+                {withCurrentOption(SURFACE_OPTIONS, cues.surface_condition).map((opt) => (
                   <option key={opt} value={opt}>
                     {opt}
                   </option>
@@ -374,11 +729,32 @@ export default function PlotDetailPage() {
               <select
                 value={cues.erosion_signs}
                 onChange={(e) => setCues((c) => ({ ...c, erosion_signs: e.target.value }))}
+                data-testid="cue-erosion-select"
                 className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-white px-2.5 text-sm"
               >
-                {EROSION_OPTIONS.map((opt) => (
+                {withCurrentOption(EROSION_OPTIONS, cues.erosion_signs).map((opt) => (
                   <option key={opt} value={opt}>
                     {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-stone-700">
+                {dict.snapshot.cueConfidence}
+              </label>
+              <select
+                value={cues.confidence}
+                onChange={(e) =>
+                  setCues((c) => ({ ...c, confidence: e.target.value as Confidence }))
+                }
+                data-testid="cue-confidence-select"
+                className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-white px-2.5 text-sm"
+              >
+                {(["low", "medium", "high"] as Confidence[]).map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {dict.snapshot.confidence[lvl]}
                   </option>
                 ))}
               </select>
@@ -389,6 +765,7 @@ export default function PlotDetailPage() {
             type="button"
             onClick={handleSaveCues}
             disabled={savingCues}
+            data-testid="save-cues-btn"
             className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-stone-800 px-3 text-xs font-bold text-white"
           >
             {cuesSaved && <Check className="h-4 w-4 text-lime-300" />}
@@ -406,8 +783,30 @@ export default function PlotDetailPage() {
 
         <div className="p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-extrabold text-stone-900">{dict.plan.title}</h2>
-            {plan && <ListenButton text={planSpeechText} />}
+            <div>
+              <h2 className="text-base font-extrabold text-stone-900">{dict.plan.title}</h2>
+              {plan && (
+                <p
+                  data-testid="plan-rules-source"
+                  className="text-[11px] font-medium text-stone-500"
+                >
+                  {dict.snapshot.sourceLabel}: {plan.source_system || "SAMPLE"} ({plan.rules_version})
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {plan && <ListenButton text={planSpeechText} />}
+              <button
+                type="button"
+                onClick={() => void generatePlan(season)}
+                disabled={generatingPlan}
+                data-testid="update-plan-btn"
+                className="flex min-h-[44px] items-center gap-1 rounded-xl border border-stone-300 bg-stone-50 px-3 text-xs font-bold text-stone-800"
+              >
+                <RefreshCw className={`h-4 w-4 ${generatingPlan ? "animate-spin" : ""}`} />
+                <span>{dict.plan.generate}</span>
+              </button>
+            </div>
           </div>
 
           <div className="flex gap-2">
@@ -420,6 +819,7 @@ export default function PlotDetailPage() {
                   void generatePlan(s);
                 }}
                 disabled={generatingPlan}
+                data-testid={`season-btn-${s}`}
                 className={`min-h-[44px] flex-1 rounded-xl border text-xs font-bold ${
                   season === s
                     ? "border-emerald-700 bg-emerald-700 text-white"
@@ -434,51 +834,69 @@ export default function PlotDetailPage() {
           {plan && (
             <div className="space-y-3">
               {plan.ranked_options.map((opt, idx) => (
-                <div
-                  key={opt.crop}
-                  data-testid={`crop-option-${opt.crop}`}
-                  className={`rounded-xl border p-3 space-y-2 ${
-                    idx === 0
-                      ? "border-emerald-500 bg-emerald-50/70"
-                      : "border-stone-200 bg-stone-50"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-800 text-xs font-extrabold text-white">
-                        {idx + 1}
-                      </span>
-                      <span className="text-base font-extrabold text-stone-900">
-                        {opt.display_name}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {idx === 0 && (
-                        <span className="rounded-full bg-emerald-700 px-2.5 py-0.5 text-[10px] font-bold text-white">
-                          {dict.plan.topPick}
+                <div key={opt.crop} className="space-y-2">
+                  {idx === 1 && (
+                    <p className="pt-1 text-xs font-extrabold uppercase tracking-wide text-stone-500">
+                      {dict.plan.otherOptions}
+                    </p>
+                  )}
+                  <div
+                    data-testid={`crop-option-${opt.crop}`}
+                    className={`rounded-xl border p-3 space-y-2 ${
+                      idx === 0
+                        ? "border-emerald-500 bg-emerald-50/70"
+                        : "border-stone-200 bg-stone-50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-800 text-xs font-extrabold text-white">
+                          {idx + 1}
                         </span>
-                      )}
-                      <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-bold text-stone-700">
-                        {opt.status}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    {opt.recommendations.map((rec) => (
-                      <div
-                        key={rec.rule_id}
-                        className="rounded-lg bg-white p-2.5 border border-stone-200 text-xs space-y-1"
-                      >
-                        <p className="font-semibold text-stone-900">{rec.text}</p>
-                        <p className="text-stone-600">
-                          <span className="font-bold">{dict.plan.whyLabel}:</span> {rec.reason}
-                        </p>
-                        <p className="text-[10px] font-mono text-stone-500">
-                          {dict.plan.ruleId}: {rec.rule_id}
-                        </p>
+                        <span className="text-base font-extrabold text-stone-900">
+                          {opt.display_name}
+                        </span>
                       </div>
-                    ))}
+                      <div className="flex items-center gap-1.5">
+                        {idx === 0 && (
+                          <span className="rounded-full bg-emerald-700 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                            {dict.plan.topPick}
+                          </span>
+                        )}
+                        <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-bold text-stone-700">
+                          {opt.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {opt.recommendations.map((rec) => (
+                        <div
+                          key={rec.rule_id}
+                          className="rounded-lg bg-white p-2.5 border border-stone-200 text-xs space-y-1.5"
+                        >
+                          <p className="font-semibold text-stone-900">{rec.text}</p>
+                          {rec.fertilizer_package && rec.fertilizer_package.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {rec.fertilizer_package.map((f, fIdx) => (
+                                <span
+                                  key={`${rec.rule_id}-f-${fIdx}`}
+                                  className="rounded-lg bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-950"
+                                >
+                                  {f.product}: {f.rate_kg_per_ha} kg/ha ({f.plot_total_kg} kg plot) · {f.timing}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          <p className="text-stone-600">
+                            <span className="font-bold">{dict.plan.whyLabel}:</span> {rec.reason}
+                          </p>
+                          <p className="text-[10px] font-mono text-stone-500">
+                            {dict.plan.ruleId}: {rec.rule_id}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -486,6 +904,8 @@ export default function PlotDetailPage() {
           )}
         </div>
       </section>
+
+      <AdviceFeedbackCard plotId={id} screen="plan" planId={plan?.id ?? null} />
     </div>
   );
 }

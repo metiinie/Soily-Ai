@@ -1,12 +1,17 @@
-# Soily Phase 0
+# Soily — Plot-Level Agricultural Decision-Support Agent
 
-A mobile-first PWA for smallholder farmers and development agents in Ethiopia. Proves one end-to-end loop:
+> **Soilly** is a plot-level decision-support agent for smallholder farmers: it remembers each plot, recommends what to do this season, explains why in the farmer's language, and learns from the harvest.
 
-1. **Register a plot** (farmer + timestamped consent, GPS/pin/boundary map with auto-area, compressed soil photo, 3 voice/text questions)
+**Product principle:** **Plot-first. Decision-driven. Explainable. Harvest-informed.**  
+Harvest records inform plot analytics and validated agronomic feedback only — Soilly never auto-modifies agronomic rules based on a few farmers' results.
+
+Proves the end-to-end loop on mobile-first PWA:
+
+1. **Remembers each plot** (farmer + timestamped consent, GPS/pin/boundary map with auto-area, compressed soil photo, 3 voice/text questions, and recorded harvest history)
 2. **Soil snapshot** (top 20 cm properties with `low` / `medium` / `high` confidence badges + indicative photo cues only)
-3. **Season plan** (rules engine reading `backend/data/agronomy_rules.json` for `wheat`, `maize`, `tef`, `sorghum`, with a visible demo banner while `validated: false`)
-4. **Ask "Why?"** (voice STT/TTS + quick-question chips + grounded LLM explanation in English, Amharic `am`, or Afaan Oromo `om`)
-5. **Record harvest** (3 questions: yield in quintals, total cost ETB, selling price ETB/quintal -> plot history timeline)
+3. **Recommends what to do** (rules engine reading `backend/data/agronomy_rules.json` for `wheat`, `maize`, `tef`, `sorghum`, informed by plot memory, with a visible demo banner while `validated: false`)
+4. **Explains why** (voice STT/TTS + quick-question chips + grounded LLM explanation citing soil confidence, plan rules, and plot harvest history in English, Amharic `am`, or Afaan Oromo `om`)
+5. **Learns from harvest** (3 questions: yield in quintals, total cost ETB, selling price ETB/quintal -> plot history timeline & harvest analytics)
 
 ---
 
@@ -106,3 +111,17 @@ npm run build
 npx playwright install chromium
 npm run test:e2e
 ```
+
+---
+
+## Pilot Preparation & Product Docs
+
+- [Soilly Context & Rules](docs/CONTEXT.md) — Core context, rules, units, stack, and working style
+- [Product Identity & Principles](docs/PRODUCT_IDENTITY.md) — Plot-first, decision-driven, explainable, harvest-informed architecture and rule boundaries
+- [Deployment, Backups & Monitoring](docs/DEPLOYMENT_AND_BACKUPS.md) — Staging/production setup, database backups, error tracking, spending caps, and CSV i18n export
+- [Translations for Native Review (CSV)](docs/translations-needs-native-review.csv) — Exported `NEEDS NATIVE REVIEW` strings (`npm run i18n:export-csv` in `frontend/`)
+- [Pilot Plan](docs/pilot-plan.md) — Meher pilot scope (Amhara & Oromia, tef & wheat, 10–20 plots, 2–3 DAs), roles, timeline, and 5 success metrics
+- [Farmer Consent Text](docs/farmer-consent.md) — Plain-language consent script, withdrawal terms, and Amharic/Afaan Oromo translation table (`NEEDS NATIVE REVIEW`)
+- [Field Test Script](docs/field-test-script.md) — 20–30 Amharic/Afaan Oromo voice STT/TTS checks, 10-minute DA walkthrough, and scoring sheets
+- [MoA & EIAR Outreach Email](docs/moa-eiar-email.md) — Request for HaFAS guidance and crop rules validation contact
+- [Changelog](docs/CHANGELOG.md) — Project history and phase updates

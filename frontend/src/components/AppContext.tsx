@@ -1,15 +1,18 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { getDictionary, type TranslationDict } from "@/i18n";
+import { listOfflineDrafts, syncOfflineDrafts } from "@/lib/offline-sync";
 import type { Language, UserProfile } from "@/lib/types";
 
 export interface AppRuntimeConfig {
+  env?: string;
   speechEnabled: boolean;
   speechProvider: string;
   zeroKeyMode: boolean;
   rulesValidated: boolean;
   rulesVersion: string;
+  rulesSourceSystem?: string;
 }
 
 interface AppContextValue {
@@ -20,7 +23,13 @@ interface AppContextValue {
   user: UserProfile | null;
   setUser: (u: UserProfile | null) => void;
   refreshUser: () => Promise<void>;
+  isOnline: boolean;
+  pendingDraftsCount: number;
+  syncingDrafts: boolean;
+  syncNow: () => Promise<{ synced: number; failed: number; remaining: number }>;
 }
+
+const CONFIG_CACHE_KEY = "soily_config_cache_v1";
 
 const DEFAULT_CONFIG: AppRuntimeConfig = {
   speechEnabled: true,
@@ -36,6 +45,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>("en");
   const [config, setConfig] = useState<AppRuntimeConfig>(DEFAULT_CONFIG);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [isOnline, setIsOnline] = useState(true);
+  const [pendingDraftsCount, setPendingDraftsCount] = useState(0);
+  const [syncingDrafts, setSyncingDrafts] = useState(false);
+
+  const refreshDraftCount = useCallback(() => {
+    setPendingDraftsCount(listOfflineDrafts().length);
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    setSyncingDrafts(true);
+    try {
+      const res = await syncOfflineDrafts();
+      setPendingDraftsCount(res.remaining);
+      return res;
+    } finally {
+      setSyncingDrafts(false);
+    }
+  }, []);
 
   const refreshUser = async () => {
     try {
@@ -47,25 +74,77 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
       }
     } catch {
-      setUser(null);
+      // Keep current user if offline
     }
   };
 
   useEffect(() => {
-    const saved = typeof window !== "undefined" ? localStorage.getItem("soily_lang") : null;
-    if (saved === "en" || saved === "am" || saved === "om") {
-      setLanguageState(saved);
+    if (typeof window === "undefined") return;
+
+    const savedLang = localStorage.getItem("soily_lang");
+    if (savedLang === "en" || savedLang === "am" || savedLang === "om") {
+      setLanguageState(savedLang);
     }
+
+    try {
+      const cachedCfg = localStorage.getItem(CONFIG_CACHE_KEY);
+      if (cachedCfg) setConfig(JSON.parse(cachedCfg) as AppRuntimeConfig);
+    } catch {
+      // Ignore invalid cache
+    }
+
+    setIsOnline(navigator.onLine);
+    setPendingDraftsCount(listOfflineDrafts().length);
 
     fetch("/api/config", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((c) => {
-        if (c) setConfig(c as AppRuntimeConfig);
+        if (c) {
+          setConfig(c as AppRuntimeConfig);
+          try {
+            localStorage.setItem(CONFIG_CACHE_KEY, JSON.stringify(c));
+          } catch {
+            // Ignore
+          }
+        }
       })
       .catch(() => {});
 
     void refreshUser();
-  }, []);
+
+    if (navigator.onLine && listOfflineDrafts().length > 0) {
+      void syncNow();
+    }
+
+    const onOnline = () => {
+      setIsOnline(true);
+      if (listOfflineDrafts().length > 0) void syncNow();
+    };
+    const onOffline = () => setIsOnline(false);
+    const onDraftsChanged = () => refreshDraftCount();
+    const onError = (ev: ErrorEvent) => {
+      if (!ev.message) return;
+      fetch("/api/client-errors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: ev.message.slice(0, 400),
+          route: window.location.pathname,
+        }),
+      }).catch(() => {});
+    };
+
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("soily-drafts-changed", onDraftsChanged);
+    window.addEventListener("error", onError);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("soily-drafts-changed", onDraftsChanged);
+      window.removeEventListener("error", onError);
+    };
+  }, [refreshDraftCount, syncNow]);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
@@ -85,7 +164,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider
-      value={{ language, setLanguage, dict, config, user, setUser, refreshUser }}
+      value={{
+        language,
+        setLanguage,
+        dict,
+        config,
+        user,
+        setUser,
+        refreshUser,
+        isOnline,
+        pendingDraftsCount,
+        syncingDrafts,
+        syncNow,
+      }}
     >
       {children}
     </AppContext.Provider>

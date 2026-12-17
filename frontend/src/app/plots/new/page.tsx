@@ -4,10 +4,15 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Camera, CheckCircle2, Loader2 } from "lucide-react";
+import { ArrowLeft, Camera, CheckCircle2, Loader2, Trash2, UserCheck } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { VoiceOrTextInput } from "@/components/VoiceOrTextInput";
 import { compressImageFile } from "@/lib/image-compress";
+import {
+  blobToDataUrl,
+  enqueueRegistrationDraft,
+  isLikelyNetworkError,
+} from "@/lib/offline-sync";
 import type { Farmer, PlotGeometry } from "@/lib/types";
 
 const LazyPlotMap = dynamic(() => import("@/components/PlotMap"), {
@@ -20,7 +25,7 @@ const LazyPlotMap = dynamic(() => import("@/components/PlotMap"), {
 });
 
 export default function NewPlotPage() {
-  const { dict } = useApp();
+  const { dict, user } = useApp();
   const router = useRouter();
 
   const [farmers, setFarmers] = useState<Farmer[]>([]);
@@ -38,15 +43,20 @@ export default function NewPlotPage() {
   const [areaHa, setAreaHa] = useState("0.5");
 
   const [photoPath, setPhotoPath] = useState("");
+  const [photoDataUrl, setPhotoDataUrl] = useState("");
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState("");
   const [photoInfo, setPhotoInfo] = useState("");
   const [compressing, setCompressing] = useState(false);
 
   const [lastCrop, setLastCrop] = useState("");
   const [inputsUsed, setInputsUsed] = useState("");
   const [problems, setProblems] = useState("");
-  const [voicePaths, setVoicePaths] = useState<Record<string, { storage_path: string; transcript: string }>>({});
+  const [voicePaths, setVoicePaths] = useState<
+    Record<string, { storage_path: string; transcript: string }>
+  >({});
 
   const [error, setError] = useState<string | null>(null);
+  const [savedOffline, setSavedOffline] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -58,35 +68,58 @@ export default function NewPlotPage() {
         }
         if (res.ok) {
           const data = (await res.json()) as { farmers: Farmer[] };
-          setFarmers(data.farmers || []);
-          if (data.farmers?.length > 0) {
-            setSelectedFarmerId(data.farmers[0].id);
+          const list = data.farmers || [];
+          setFarmers(list);
+          if (list.length > 0) {
+            setSelectedFarmerId(list[0].id);
+            if (user?.role === "farmer") {
+              setFarmerMode("existing");
+            }
           }
         }
       })
       .catch(() => {});
-  }, [router]);
+  }, [router, user?.role]);
 
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setCompressing(true);
     setPhotoInfo("");
+    setError(null);
     try {
       const compressed = await compressImageFile(file, 1024, 0.7);
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        const dataUrl = await blobToDataUrl(compressed.blob);
+        setPhotoDataUrl(dataUrl);
+        setPhotoPreviewUrl(dataUrl);
+        setPhotoInfo(`${compressed.originalKb} KB → ${compressed.compressedKb} KB (offline)`);
+        return;
+      }
       const form = new FormData();
       form.append("file", compressed.blob, "soil-photo.jpg");
       const res = await fetch("/api/media/upload", { method: "POST", body: form });
-      if (res.ok) {
-        const data = (await res.json()) as { storage_path: string };
-        setPhotoPath(data.storage_path);
-        setPhotoInfo(`${compressed.originalKb} KB → ${compressed.compressedKb} KB`);
+      if (!res.ok) {
+        setError("Could not upload photo");
+        return;
       }
+      const data = (await res.json()) as { storage_path: string };
+      setPhotoPath(data.storage_path);
+      setPhotoDataUrl("");
+      setPhotoPreviewUrl(`/api/media/${data.storage_path}`);
+      setPhotoInfo(`${compressed.originalKb} KB → ${compressed.compressedKb} KB`);
     } catch {
       setError("Could not compress or upload photo");
     } finally {
       setCompressing(false);
     }
+  };
+
+  const handleRemovePhoto = () => {
+    setPhotoPath("");
+    setPhotoDataUrl("");
+    setPhotoPreviewUrl("");
+    setPhotoInfo("");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -105,34 +138,44 @@ export default function NewPlotPage() {
     }
 
     setSubmitting(true);
-    try {
-      const voice_answers = (["last_crop", "inputs_used", "problems"] as const)
-        .filter((k) => voicePaths[k])
-        .map((k) => ({
-          question_key: k,
-          storage_path: voicePaths[k].storage_path,
-          transcript: voicePaths[k].transcript,
-        }));
+    setSavedOffline(false);
+    const voice_answers = (["last_crop", "inputs_used", "problems"] as const)
+      .filter((k) => Boolean(voicePaths[k]))
+      .map((k) => ({
+        question_key: k,
+        storage_path: voicePaths[k].storage_path,
+        transcript: voicePaths[k].transcript,
+      }));
 
-      const payload = {
-        ...(farmerMode === "existing"
-          ? { farmer_id: selectedFarmerId }
-          : {
-              new_farmer: {
-                name: farmerName,
-                village_or_woreda: villageOrWoreda,
-                consent: true,
-              },
-            }),
-        name: plotName,
-        geometry,
-        area_ha: parsedArea,
-        last_crop: lastCrop,
-        inputs_used: inputsUsed,
-        problems,
-        photo_storage_path: photoPath || undefined,
-        voice_answers,
-      };
+    const payload = {
+      ...(farmerMode === "existing"
+        ? { farmer_id: selectedFarmerId }
+        : {
+            new_farmer: {
+              name: farmerName,
+              village_or_woreda: villageOrWoreda,
+              consent: true as const,
+            },
+          }),
+      name: plotName,
+      geometry,
+      area_ha: parsedArea,
+      last_crop: lastCrop,
+      inputs_used: inputsUsed,
+      problems,
+      photo_storage_path: photoPath || undefined,
+      voice_answers,
+    };
+
+    try {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        enqueueRegistrationDraft({
+          ...payload,
+          ...(photoDataUrl ? { photo_data_url: photoDataUrl } : {}),
+        });
+        setSavedOffline(true);
+        return;
+      }
 
       const res = await fetch("/api/plots", {
         method: "POST",
@@ -147,8 +190,16 @@ export default function NewPlotPage() {
       }
 
       router.push(`/plots/${data.plot.id}`);
-    } catch {
-      setError("Network error saving plot");
+    } catch (err) {
+      if (isLikelyNetworkError(err)) {
+        enqueueRegistrationDraft({
+          ...payload,
+          ...(photoDataUrl ? { photo_data_url: photoDataUrl } : {}),
+        });
+        setSavedOffline(true);
+      } else {
+        setError("Network error saving plot");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -163,7 +214,20 @@ export default function NewPlotPage() {
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
-        <h1 className="text-xl font-extrabold text-stone-900">{dict.register.title}</h1>
+        <div>
+          <h1 className="text-xl font-extrabold text-stone-900">{dict.register.title}</h1>
+          <p
+            data-testid="register-role-banner"
+            className="flex items-center gap-1 text-xs font-semibold text-emerald-800"
+          >
+            <UserCheck className="h-3.5 w-3.5" />
+            <span>
+              {user?.role === "agent"
+                ? dict.register.roleAgentBanner
+                : dict.register.roleFarmerBanner}
+            </span>
+          </p>
+        </div>
       </div>
 
       {/* Section 1: Farmer & Consent */}
@@ -175,6 +239,7 @@ export default function NewPlotPage() {
             <button
               type="button"
               onClick={() => setFarmerMode("new")}
+              data-testid="farmer-mode-new"
               className={`min-h-[44px] rounded-xl border text-xs font-bold ${
                 farmerMode === "new"
                   ? "border-emerald-700 bg-emerald-700 text-white"
@@ -186,6 +251,7 @@ export default function NewPlotPage() {
             <button
               type="button"
               onClick={() => setFarmerMode("existing")}
+              data-testid="farmer-mode-existing"
               className={`min-h-[44px] rounded-xl border text-xs font-bold ${
                 farmerMode === "existing"
                   ? "border-emerald-700 bg-emerald-700 text-white"
@@ -205,6 +271,7 @@ export default function NewPlotPage() {
             <select
               value={selectedFarmerId}
               onChange={(e) => setSelectedFarmerId(e.target.value)}
+              data-testid="existing-farmer-select"
               className="w-full min-h-[48px] rounded-xl border border-stone-300 bg-stone-50 px-3 text-base"
             >
               {farmers.map((f) => (
@@ -255,7 +322,10 @@ export default function NewPlotPage() {
                 className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-700"
               />
               <span className="text-xs leading-relaxed text-stone-800">
-                {dict.register.consentLabel}
+                {dict.register.consentLabel}{" "}
+                <Link href="/privacy" className="font-bold text-emerald-900 underline">
+                  {dict.app.privacyLink}
+                </Link>
               </span>
             </label>
           </>
@@ -308,36 +378,72 @@ export default function NewPlotPage() {
         </div>
       </section>
 
-      {/* Section 3: Soil Photo & 3 Voice/Text Questions */}
+      {/* Section 3: One Soil Photo & Three Voice/Text Answers */}
       <section className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3 shadow-xs">
         <h2 className="text-sm font-extrabold text-emerald-900">{dict.register.step3}</h2>
 
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <label className="block text-xs font-bold text-stone-700">
             {dict.register.photoLabel}
           </label>
-          <label className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50 px-3 text-sm font-bold text-emerald-900">
-            {compressing ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
-            ) : (
-              <Camera className="h-5 w-5" />
-            )}
-            <span>{compressing ? dict.register.compressing : dict.register.takePhoto}</span>
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={handlePhotoSelect}
-              className="hidden"
-            />
-          </label>
-          {photoInfo && (
-            <p className="flex items-center gap-1 text-xs font-semibold text-emerald-700">
-              <CheckCircle2 className="h-4 w-4" />
-              <span>
-                {dict.register.compressedInfo}: {photoInfo}
-              </span>
-            </p>
+
+          {photoPreviewUrl ? (
+            <div
+              data-testid="photo-preview-card"
+              className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-2.5 space-y-2"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={photoPreviewUrl}
+                alt="Compressed soil preview"
+                className="h-36 w-full rounded-lg object-cover border border-stone-200"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1 text-xs font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    {dict.register.compressedInfo}: {photoInfo}
+                  </span>
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <label className="cursor-pointer rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-800">
+                    {dict.register.retakePhoto}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handlePhotoSelect}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    className="flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-800"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{dict.register.removePhoto}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <label className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50 px-3 text-sm font-bold text-emerald-900">
+              {compressing ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                <Camera className="h-5 w-5" />
+              )}
+              <span>{compressing ? dict.register.compressing : dict.register.takePhoto}</span>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handlePhotoSelect}
+                data-testid="soil-photo-input"
+                className="hidden"
+              />
+            </label>
           )}
         </div>
 
@@ -376,8 +482,23 @@ export default function NewPlotPage() {
       </section>
 
       {error && (
-        <div role="alert" className="rounded-xl bg-rose-100 border border-rose-300 p-3 text-sm font-bold text-rose-900">
+        <div
+          role="alert"
+          className="rounded-xl bg-rose-100 border border-rose-300 p-3 text-sm font-bold text-rose-900"
+        >
           {error}
+        </div>
+      )}
+
+      {savedOffline && (
+        <div
+          data-testid="register-offline-saved"
+          className="rounded-xl bg-amber-100 border border-amber-300 p-3.5 text-xs font-bold text-amber-950 space-y-2"
+        >
+          <p>{dict.app.savedOfflineBanner}</p>
+          <Link href="/" className="inline-block underline font-extrabold">
+            {dict.app.back}
+          </Link>
         </div>
       )}
 

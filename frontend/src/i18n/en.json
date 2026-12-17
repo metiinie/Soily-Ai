@@ -5,7 +5,7 @@
   },
   "app": {
     "name": "Soily",
-    "tagline": "Plot soil & season plan helper",
+    "tagline": "Plot-level agricultural decision-support agent",
     "demoBanner": "Demo guidance, not validated — sample rules only",
     "zeroKeyMode": "Local demo mode (no API keys)",
     "loading": "Loading...",
@@ -17,7 +17,15 @@
     "listen": "Listen",
     "listening": "Playing audio...",
     "signOut": "Sign out",
-    "offlineNotice": "Low-data mode active"
+    "offlineNotice": "Low-data mode active",
+    "privacyLink": "Consent & Privacy",
+    "syncOnline": "Online",
+    "syncOffline": "Offline mode",
+    "syncPending": "draft(s) waiting to sync",
+    "syncing": "Syncing drafts...",
+    "syncNow": "Sync now",
+    "syncDone": "All drafts synced",
+    "savedOfflineBanner": "Saved offline as a draft. It will sync automatically when you are online."
   },
   "auth": {
     "title": "Sign in to Soily",
@@ -46,7 +54,12 @@
     "lastCropLabel": "Last crop",
     "openPlot": "Open Plot",
     "explainShort": "Ask Why",
-    "harvestShort": "Harvest"
+    "harvestShort": "Harvest",
+    "searchPlaceholder": "Search farmer, village, or plot...",
+    "filterAll": "All plots",
+    "filterNeedsVisit": "Needs visit",
+    "needsVisitBadge": "Needs visit",
+    "pendingDraftsTitle": "Offline Drafts Waiting to Sync"
   },
   "register": {
     "title": "Register Plot",
@@ -77,7 +90,19 @@
     "micHoldOrTap": "Tap mic to speak",
     "stopRecording": "Stop recording",
     "typeFallback": "Or type your answer",
-    "submitPlot": "Save Plot & Get Soil Snapshot"
+    "submitPlot": "Save Plot & Get Soil Snapshot",
+    "roleFarmerBanner": "Registering your own plot",
+    "roleAgentBanner": "Development Agent: register for a farmer",
+    "modePin": "GPS Pin",
+    "modeBoundary": "Boundary",
+    "undoCorner": "Undo",
+    "cornersCount": "corners",
+    "boundaryNeedMore": "Tap 3+ corners on the map",
+    "retakePhoto": "Retake",
+    "removePhoto": "Remove",
+    "voiceRecorded": "Voice saved",
+    "playVoice": "Play",
+    "registeredContextTitle": "Field Answers"
   },
   "snapshot": {
     "title": "Soil Snapshot",
@@ -106,6 +131,8 @@
     "cueColour": "Surface colour",
     "cueSurface": "Surface condition",
     "cueErosion": "Erosion or crusting signs",
+    "cueConfidence": "Cue confidence",
+    "coordLabel": "GIS point",
     "saveCues": "Update cues"
   },
   "plan": {
@@ -125,7 +152,8 @@
     "subtitle": "Ask about your soil snapshot or season plan in Amharic, Afaan Oromo, or English.",
     "quickChips": {
       "whyCrop": "Why this crop?",
-      "soilMean": "What does my soil result mean?"
+      "soilMean": "What does my soil result mean?",
+      "harvestSummary": "What did my past harvest show?"
     },
     "inputPlaceholder": "Ask a question about your plot...",
     "send": "Ask",
@@ -146,6 +174,45 @@
     "noHistory": "No harvest records yet. Record your first harvest above.",
     "actualVsEst": "Actual vs Estimated",
     "grossRevenue": "Est. value",
-    "netReturn": "Net"
+    "netReturn": "Net",
+    "analyticsTitle": "Plot Harvest Analytics",
+    "seasonsRecorded": "Seasons recorded",
+    "avgYieldPerHa": "Avg yield / ha",
+    "totalNet": "Total net return",
+    "analyticsOnlyNote": "Analytics and validated feedback only — crop rules are never auto-changed from a few harvests.",
+    "pendingSyncBadge": "Pending offline sync"
+  },
+  "agent": {
+    "editDetails": "Edit Plot & Farmer",
+    "saveChanges": "Save Changes",
+    "markNeedsVisit": "Mark Needs Visit",
+    "clearNeedsVisit": "Clear Visit Flag",
+    "visitNotePlaceholder": "Short visit note (optional)...",
+    "rerunSnapshotPlan": "Re-run Soil & Plan"
+  },
+  "feedback": {
+    "title": "Advice Feedback",
+    "wasHelpful": "Was this helpful?",
+    "yes": "Yes, helpful",
+    "no": "Not helpful",
+    "reportProblem": "Report a problem",
+    "problemPlaceholder": "What looked wrong or unclear?",
+    "submit": "Send report",
+    "saved": "Thank you — feedback saved."
+  },
+  "privacy": {
+    "title": "Consent & Privacy",
+    "intro": "Soilly keeps your farm records private by default. Every record is protected by row-level security so only you or your assigned development agent can see it.",
+    "whatWeKeepTitle": "What we keep",
+    "whatWeKeepBody": "Farmer name, village or woreda, consent timestamp, plot location or boundary, compressed soil surface photo (visual cues only, never nutrient numbers), voice/text answers, advice chat, and harvest records in quintals and ETB.",
+    "whoSeesTitle": "Who sees it",
+    "whoSeesBody": "Only your signed-in account (and authorized Soilly support when troubleshooting). We never sell farmer data or share personal records publicly.",
+    "withdrawTitle": "How to withdraw",
+    "withdrawBody": "You can withdraw consent and delete a farmer record and all linked plots, photos, and voice notes at any time using the button below or through your development agent.",
+    "recordedConsentsTitle": "Recorded Farmer Consents",
+    "noFarmers": "Sign in to view or manage recorded farmer consents.",
+    "consentedAt": "Consented at",
+    "withdrawBtn": "Withdraw & Delete",
+    "withdrawConfirm": "Delete this farmer and all linked plots, photos, and harvest records?"
   }
 }

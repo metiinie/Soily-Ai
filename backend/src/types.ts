@@ -47,6 +47,9 @@ export interface Plot {
   last_crop: string;
   inputs_used: string;
   problems: string;
+  needs_visit?: boolean;
+  needs_visit_note?: string | null;
+  needs_visit_at?: string | null;
   created_at: string;
 }
 
@@ -99,11 +102,19 @@ export interface SoilSnapshot {
   fetched_at: string;
 }
 
+export interface FertilizerPackageItem {
+  product: string;
+  rate_kg_per_ha: number;
+  plot_total_kg: number;
+  timing: string;
+}
+
 export interface PlanRecommendation {
   text: string;
   reason: string;
   rule_id: string;
   status: string;
+  fertilizer_package?: FertilizerPackageItem[];
 }
 
 export interface RankedCropOption {
@@ -124,6 +135,7 @@ export interface SeasonPlan {
   ranked_options: RankedCropOption[];
   recommendations: PlanRecommendation[];
   rules_version: string;
+  source_system?: string;
   validated: boolean;
   created_at: string;
 }
@@ -153,6 +165,69 @@ export interface HarvestRecord {
   created_at: string;
 }
 
+export interface PlotHarvestCropSummary {
+  crop: string;
+  seasons_count: number;
+  avg_yield_q_per_ha: number;
+  avg_net_return_etb: number;
+}
+
+export interface PlotHarvestSummary {
+  record_count: number;
+  latest_crop: string | null;
+  latest_harvest: {
+    season: Season;
+    year: number;
+    crop: string;
+    yield_quintal: number;
+    yield_q_per_ha: number;
+    gross_revenue_etb: number;
+    net_return_etb: number;
+    estimated_yield_quintal: number | null;
+    yield_vs_estimate_q: number | null;
+  } | null;
+  totals: {
+    total_yield_q: number;
+    total_cost_etb: number;
+    total_revenue_etb: number;
+    total_net_etb: number;
+  };
+  averages: {
+    avg_yield_q_per_ha: number | null;
+    avg_net_return_etb: number | null;
+  };
+  by_crop: PlotHarvestCropSummary[];
+  analytics_only_note: string;
+}
+
+export interface PlotEvent {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  event_type: string;
+  title: string;
+  message: string;
+  source: string;
+  payload: Record<string, unknown>;
+  read_at: string | null;
+  created_at: string;
+}
+
+export type FeedbackScreen = "snapshot" | "plan" | "explain";
+
+export interface AdviceFeedback {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  screen: FeedbackScreen;
+  helpful: boolean | null;
+  problem_report: string | null;
+  language: Language;
+  plan_id: string | null;
+  message_id: string | null;
+  created_at: string;
+}
+
 export const GeometrySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("Point"),
@@ -167,6 +242,47 @@ export const GeometrySchema = z.discriminatedUnion("type", [
       .min(1),
   }),
 ]);
+
+export const UpdateFarmerSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  village_or_woreda: z.string().trim().min(2).max(120).optional(),
+});
+
+export const UpdatePlotSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  geometry: GeometrySchema.optional(),
+  area_ha: z.number().positive().max(10000).optional(),
+  last_crop: z.string().trim().max(120).optional(),
+  inputs_used: z.string().trim().max(240).optional(),
+  problems: z.string().trim().max(300).optional(),
+  needs_visit: z.boolean().optional(),
+  needs_visit_note: z.string().trim().max(300).nullable().optional(),
+});
+
+export const AdviceFeedbackCreateSchema = z
+  .object({
+    screen: z.enum(["snapshot", "plan", "explain"]),
+    helpful: z.boolean().nullable().optional(),
+    problem_report: z.string().trim().max(600).nullable().optional(),
+    language: z.enum(["en", "am", "om"]).default("en"),
+    plan_id: z.string().max(100).nullable().optional(),
+    message_id: z.string().max(100).nullable().optional(),
+  })
+  .refine(
+    (v) =>
+      v.helpful !== undefined && v.helpful !== null
+        ? true
+        : Boolean(v.problem_report && v.problem_report.trim().length > 0),
+    { message: "Provide helpful rating or a problem report" }
+  );
+
+export const CreatePlotEventSchema = z.object({
+  event_type: z.string().trim().min(1).max(60),
+  title: z.string().trim().min(1).max(160),
+  message: z.string().trim().min(1).max(600),
+  source: z.string().trim().min(1).max(60).default("system"),
+  payload: z.record(z.unknown()).default({}),
+});
 
 export const CreateFarmerSchema = z.object({
   name: z.string().trim().min(2).max(120),

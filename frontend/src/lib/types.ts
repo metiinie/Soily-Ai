@@ -47,6 +47,9 @@ export interface Plot {
   last_crop: string;
   inputs_used: string;
   problems: string;
+  needs_visit?: boolean;
+  needs_visit_note?: string | null;
+  needs_visit_at?: string | null;
   created_at: string;
 }
 
@@ -99,11 +102,19 @@ export interface SoilSnapshot {
   fetched_at: string;
 }
 
+export interface FertilizerPackageItem {
+  product: string;
+  rate_kg_per_ha: number;
+  plot_total_kg: number;
+  timing: string;
+}
+
 export interface PlanRecommendation {
   text: string;
   reason: string;
   rule_id: string;
   status: string;
+  fertilizer_package?: FertilizerPackageItem[];
 }
 
 export interface RankedCropOption {
@@ -124,6 +135,7 @@ export interface SeasonPlan {
   ranked_options: RankedCropOption[];
   recommendations: PlanRecommendation[];
   rules_version: string;
+  source_system?: string;
   validated: boolean;
   created_at: string;
 }
@@ -139,6 +151,21 @@ export interface PlotMessage {
   created_at: string;
 }
 
+export type FeedbackScreen = "snapshot" | "plan" | "explain";
+
+export interface AdviceFeedback {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  screen: FeedbackScreen;
+  helpful: boolean | null;
+  problem_report: string | null;
+  language: Language;
+  plan_id: string | null;
+  message_id: string | null;
+  created_at: string;
+}
+
 export interface HarvestRecord {
   id: string;
   owner_id: string;
@@ -151,6 +178,41 @@ export interface HarvestRecord {
   price_etb_per_quintal: number;
   estimated_yield_quintal: number | null;
   created_at: string;
+}
+
+export interface PlotHarvestCropSummary {
+  crop: string;
+  seasons_count: number;
+  avg_yield_q_per_ha: number;
+  avg_net_return_etb: number;
+}
+
+export interface PlotHarvestSummary {
+  record_count: number;
+  latest_crop: string | null;
+  latest_harvest: {
+    season: Season;
+    year: number;
+    crop: string;
+    yield_quintal: number;
+    yield_q_per_ha: number;
+    gross_revenue_etb: number;
+    net_return_etb: number;
+    estimated_yield_quintal: number | null;
+    yield_vs_estimate_q: number | null;
+  } | null;
+  totals: {
+    total_yield_q: number;
+    total_cost_etb: number;
+    total_revenue_etb: number;
+    total_net_etb: number;
+  };
+  averages: {
+    avg_yield_q_per_ha: number | null;
+    avg_net_return_etb: number | null;
+  };
+  by_crop: PlotHarvestCropSummary[];
+  analytics_only_note: string;
 }
 
 // Zod validation schemas

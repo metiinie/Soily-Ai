@@ -2,11 +2,14 @@ import crypto from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import type {
+  AdviceFeedback,
   Farmer,
+  FeedbackScreen,
   HarvestRecord,
   Language,
   PhotoCues,
   Plot,
+  PlotEvent,
   PlotGeometry,
   PlotMedia,
   PlotMessage,
@@ -32,11 +35,18 @@ interface LocalDbState {
   season_plans: SeasonPlan[];
   messages: PlotMessage[];
   harvest_records: HarvestRecord[];
+  plot_events?: PlotEvent[];
+  advice_feedback?: AdviceFeedback[];
 }
 
-const DATA_DIR = path.join(process.cwd(), ".soily-data");
-const DB_FILE = path.join(DATA_DIR, "db.json");
-const MEDIA_DIR = path.join(DATA_DIR, "private-media");
+function getDataPaths() {
+  const dataDir = process.env.SOILY_DATA_DIR || path.join(process.cwd(), ".soily-data");
+  return {
+    dataDir,
+    dbFile: path.join(dataDir, "db.json"),
+    mediaDir: path.join(dataDir, "private-media"),
+  };
+}
 
 let writeQueue: Promise<void> = Promise.resolve();
 
@@ -57,30 +67,37 @@ function createInitialDb(): LocalDbState {
     season_plans: [],
     messages: [],
     harvest_records: [],
+    plot_events: [],
+    advice_feedback: [],
   };
 }
 
 async function readDb(): Promise<LocalDbState> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
+  const { dataDir, dbFile } = getDataPaths();
+  await fs.mkdir(dataDir, { recursive: true });
   try {
-    const raw = await fs.readFile(DB_FILE, "utf-8");
+    const raw = await fs.readFile(dbFile, "utf-8");
     return JSON.parse(raw) as LocalDbState;
   } catch {
     const initial = createInitialDb();
-    await fs.writeFile(DB_FILE, JSON.stringify(initial, null, 2), "utf-8");
+    await fs.writeFile(dbFile, JSON.stringify(initial, null, 2), "utf-8");
     return initial;
   }
 }
 
 async function mutateDb<T>(fn: (db: LocalDbState) => T | Promise<T>): Promise<T> {
-  let result!: T;
-  writeQueue = writeQueue.then(async () => {
+  const next = writeQueue.then(async () => {
+    const { dbFile } = getDataPaths();
     const db = await readDb();
-    result = await fn(db);
-    await fs.writeFile(DB_FILE, JSON.stringify(db, null, 2), "utf-8");
+    const result = await fn(db);
+    await fs.writeFile(dbFile, JSON.stringify(db, null, 2), "utf-8");
+    return result;
   });
-  await writeQueue;
-  return result;
+  writeQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
 }
 
 export async function findLocalUserByEmail(email: string): Promise<StoredUser | null> {
@@ -157,6 +174,57 @@ export class MockDataRepository implements DataRepository {
     });
   }
 
+  async updateFarmer(
+    ownerId: string,
+    farmerId: string,
+    input: { name?: string; village_or_woreda?: string }
+  ): Promise<Farmer | null> {
+    return mutateDb((db) => {
+      const idx = db.farmers.findIndex((f) => f.id === farmerId && f.owner_id === ownerId);
+      if (idx === -1) return null;
+      const updated: Farmer = {
+        ...db.farmers[idx],
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.village_or_woreda !== undefined
+          ? { village_or_woreda: input.village_or_woreda }
+          : {}),
+      };
+      db.farmers[idx] = updated;
+      // Keep denormalized plot display fields in sync
+      for (const p of db.plots) {
+        if (p.owner_id === ownerId && p.farmer_id === farmerId) {
+          p.farmer_name = updated.name;
+          p.village_or_woreda = updated.village_or_woreda;
+        }
+      }
+      return updated;
+    });
+  }
+
+  async deleteFarmer(ownerId: string, farmerId: string): Promise<boolean> {
+    return mutateDb((db) => {
+      const idx = db.farmers.findIndex((f) => f.id === farmerId && f.owner_id === ownerId);
+      if (idx === -1) return false;
+      db.farmers.splice(idx, 1);
+      const removedPlotIds = new Set(
+        db.plots.filter((p) => p.owner_id === ownerId && p.farmer_id === farmerId).map((p) => p.id)
+      );
+      db.plots = db.plots.filter((p) => !(p.owner_id === ownerId && p.farmer_id === farmerId));
+      db.plot_media = db.plot_media.filter((m) => !removedPlotIds.has(m.plot_id));
+      db.soil_snapshots = db.soil_snapshots.filter((s) => !removedPlotIds.has(s.plot_id));
+      db.season_plans = db.season_plans.filter((s) => !removedPlotIds.has(s.plot_id));
+      db.messages = db.messages.filter((m) => !removedPlotIds.has(m.plot_id));
+      db.harvest_records = db.harvest_records.filter((h) => !removedPlotIds.has(h.plot_id));
+      if (db.plot_events) {
+        db.plot_events = db.plot_events.filter((e) => !removedPlotIds.has(e.plot_id));
+      }
+      if (db.advice_feedback) {
+        db.advice_feedback = db.advice_feedback.filter((f) => !removedPlotIds.has(f.plot_id));
+      }
+      return true;
+    });
+  }
+
   async listPlots(ownerId: string): Promise<Plot[]> {
     const db = await readDb();
     const farmersMap = new Map(
@@ -225,6 +293,44 @@ export class MockDataRepository implements DataRepository {
     });
   }
 
+  async updatePlot(
+    ownerId: string,
+    plotId: string,
+    input: {
+      name?: string;
+      geometry?: PlotGeometry;
+      area_ha?: number;
+      last_crop?: string;
+      inputs_used?: string;
+      problems?: string;
+      needs_visit?: boolean;
+      needs_visit_note?: string | null;
+      needs_visit_at?: string | null;
+    }
+  ): Promise<Plot | null> {
+    return mutateDb((db) => {
+      const idx = db.plots.findIndex((p) => p.id === plotId && p.owner_id === ownerId);
+      if (idx === -1) return null;
+      const current = db.plots[idx];
+      const updated: Plot = {
+        ...current,
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.geometry !== undefined ? { geometry: input.geometry } : {}),
+        ...(input.area_ha !== undefined ? { area_ha: input.area_ha } : {}),
+        ...(input.last_crop !== undefined ? { last_crop: input.last_crop } : {}),
+        ...(input.inputs_used !== undefined ? { inputs_used: input.inputs_used } : {}),
+        ...(input.problems !== undefined ? { problems: input.problems } : {}),
+        ...(input.needs_visit !== undefined ? { needs_visit: input.needs_visit } : {}),
+        ...(input.needs_visit_note !== undefined
+          ? { needs_visit_note: input.needs_visit_note }
+          : {}),
+        ...(input.needs_visit_at !== undefined ? { needs_visit_at: input.needs_visit_at } : {}),
+      };
+      db.plots[idx] = updated;
+      return updated;
+    });
+  }
+
   async addPlotMedia(
     ownerId: string,
     input: {
@@ -264,9 +370,10 @@ export class MockDataRepository implements DataRepository {
     buffer: Buffer,
     mimeType: string
   ): Promise<string> {
+    const { mediaDir } = getDataPaths();
     const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
     const relPath = `${ownerId}/${Date.now()}-${crypto.randomBytes(4).toString("hex")}-${safeName}`;
-    const fullPath = path.join(MEDIA_DIR, relPath);
+    const fullPath = path.join(mediaDir, relPath);
     await fs.mkdir(path.dirname(fullPath), { recursive: true });
     await fs.writeFile(fullPath, buffer);
     await fs.writeFile(`${fullPath}.meta.json`, JSON.stringify({ mimeType }), "utf-8");
@@ -280,7 +387,8 @@ export class MockDataRepository implements DataRepository {
     if (!storagePath.startsWith(`${ownerId}/`) || storagePath.includes("..")) {
       return null;
     }
-    const fullPath = path.join(MEDIA_DIR, storagePath);
+    const { mediaDir } = getDataPaths();
+    const fullPath = path.join(mediaDir, storagePath);
     try {
       const buffer = await fs.readFile(fullPath);
       let mimeType = "application/octet-stream";
@@ -446,6 +554,85 @@ export class MockDataRepository implements DataRepository {
       };
       db.harvest_records.push(record);
       return record;
+    });
+  }
+
+  async listPlotEvents(ownerId: string, plotId: string): Promise<PlotEvent[]> {
+    const db = await readDb();
+    return (db.plot_events || [])
+      .filter((e) => e.owner_id === ownerId && e.plot_id === plotId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  async addPlotEvent(
+    ownerId: string,
+    input: {
+      plot_id: string;
+      event_type: string;
+      title: string;
+      message: string;
+      source?: string;
+      payload?: Record<string, unknown>;
+    }
+  ): Promise<PlotEvent> {
+    return mutateDb((db) => {
+      const plot = db.plots.find((p) => p.id === input.plot_id && p.owner_id === ownerId);
+      if (!plot) throw new Error("Plot not found");
+      const event: PlotEvent = {
+        id: crypto.randomUUID(),
+        owner_id: ownerId,
+        plot_id: input.plot_id,
+        event_type: input.event_type,
+        title: input.title,
+        message: input.message,
+        source: input.source || "system",
+        payload: input.payload || {},
+        read_at: null,
+        created_at: new Date().toISOString(),
+      };
+      if (!db.plot_events) db.plot_events = [];
+      db.plot_events.push(event);
+      return event;
+    });
+  }
+
+  async listFeedback(ownerId: string, plotId: string): Promise<AdviceFeedback[]> {
+    const db = await readDb();
+    return (db.advice_feedback || [])
+      .filter((f) => f.owner_id === ownerId && f.plot_id === plotId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  async addFeedback(
+    ownerId: string,
+    input: {
+      plot_id: string;
+      screen: FeedbackScreen;
+      helpful: boolean | null;
+      problem_report: string | null;
+      language: Language;
+      plan_id?: string | null;
+      message_id?: string | null;
+    }
+  ): Promise<AdviceFeedback> {
+    return mutateDb((db) => {
+      const plot = db.plots.find((p) => p.id === input.plot_id && p.owner_id === ownerId);
+      if (!plot) throw new Error("Plot not found");
+      const entry: AdviceFeedback = {
+        id: crypto.randomUUID(),
+        owner_id: ownerId,
+        plot_id: input.plot_id,
+        screen: input.screen,
+        helpful: input.helpful,
+        problem_report: input.problem_report,
+        language: input.language,
+        plan_id: input.plan_id ?? null,
+        message_id: input.message_id ?? null,
+        created_at: new Date().toISOString(),
+      };
+      if (!db.advice_feedback) db.advice_feedback = [];
+      db.advice_feedback.push(entry);
+      return entry;
     });
   }
 

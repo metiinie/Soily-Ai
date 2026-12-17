@@ -1,11 +1,26 @@
 import http from "http";
-import { Readable } from "stream";
+import { assertValidAgronomyRules } from "./agronomy/rules-engine";
+import { captureError } from "./monitoring/error-tracker";
 import { handleApiRequest } from "./router";
+
+// Fail loudly on startup if the configured agronomy rules file is missing or invalid.
+const bootRules = assertValidAgronomyRules();
+console.log(
+  `[soily-backend] loaded rules v${bootRules.rules_version} (${bootRules.source_system}, validated=${bootRules.validated})`
+);
 
 const PORT = Number(process.env.PORT || 4000);
 const CORS_ORIGIN = process.env.CORS_ORIGIN || "http://127.0.0.1:3000";
 
-function toWebRequest(req: http.IncomingMessage): Request {
+async function readBody(req: http.IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+async function toWebRequest(req: http.IncomingMessage): Promise<Request> {
   const host = req.headers.host || `127.0.0.1:${PORT}`;
   const url = `http://${host}${req.url || "/"}`;
   const headers = new Headers();
@@ -19,13 +34,12 @@ function toWebRequest(req: http.IncomingMessage): Request {
 
   const method = (req.method || "GET").toUpperCase();
   const hasBody = method !== "GET" && method !== "HEAD";
+  const body = hasBody ? await readBody(req) : undefined;
 
   return new Request(url, {
     method,
     headers,
-    body: hasBody ? (Readable.toWeb(req) as unknown as ReadableStream) : undefined,
-    // @ts-expect-error Node fetch Request requires duplex for stream bodies
-    duplex: hasBody ? "half" : undefined,
+    body: body ? new Uint8Array(body) : undefined,
   });
 }
 
@@ -44,7 +58,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    const webReq = toWebRequest(req);
+    const webReq = await toWebRequest(req);
     const webRes = await handleApiRequest(webReq);
 
     const outHeaders: Record<string, string | string[]> = {};
@@ -64,7 +78,7 @@ const server = http.createServer(async (req, res) => {
     const buf = Buffer.from(await webRes.arrayBuffer());
     res.end(buf);
   } catch (err) {
-    console.error("[backend] unhandled error:", err);
+    captureError(err, { source: "server", route: req.url || "/" });
     res.writeHead(500, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Internal server error" }));
   }

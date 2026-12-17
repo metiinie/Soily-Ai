@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS public.plots (
   last_crop TEXT DEFAULT '',
   inputs_used TEXT DEFAULT '',
   problems TEXT DEFAULT '',
+  needs_visit BOOLEAN NOT NULL DEFAULT false,
+  needs_visit_note TEXT,
+  needs_visit_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -76,6 +79,7 @@ CREATE TABLE IF NOT EXISTS public.season_plans (
   ranked_options JSONB NOT NULL DEFAULT '[]'::jsonb,
   recommendations JSONB NOT NULL DEFAULT '[]'::jsonb,
   rules_version TEXT NOT NULL,
+  source_system TEXT NOT NULL DEFAULT 'SAMPLE',
   validated BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -107,6 +111,39 @@ CREATE TABLE IF NOT EXISTS public.harvest_records (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- 9. Plot Events (hook for future alerts, weather warnings, satellite cues)
+CREATE TABLE IF NOT EXISTS public.plot_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plot_id UUID NOT NULL REFERENCES public.plots(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'system',
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  read_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS plot_events_plot_idx ON public.plot_events (plot_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS plot_events_owner_idx ON public.plot_events (owner_id);
+
+-- 10. Advice Feedback ("Was this helpful?" + "Report a problem")
+CREATE TABLE IF NOT EXISTS public.advice_feedback (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plot_id UUID NOT NULL REFERENCES public.plots(id) ON DELETE CASCADE,
+  screen TEXT NOT NULL CHECK (screen IN ('snapshot', 'plan', 'explain')),
+  helpful BOOLEAN,
+  problem_report TEXT,
+  language TEXT NOT NULL CHECK (language IN ('en', 'am', 'om')) DEFAULT 'en',
+  plan_id UUID,
+  message_id UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS advice_feedback_plot_idx ON public.advice_feedback (plot_id, created_at DESC);
+
 -- ==============================================================================
 -- Row-Level Security (RLS)
 -- Users see ONLY their own profile, farmers, plots, media, snapshots, plans,
@@ -120,6 +157,8 @@ ALTER TABLE public.soil_snapshots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.season_plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.harvest_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.plot_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.advice_feedback ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "profiles_own_all" ON public.profiles
   FOR ALL USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
@@ -143,6 +182,12 @@ CREATE POLICY "messages_own_all" ON public.messages
   FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
 
 CREATE POLICY "harvest_records_own_all" ON public.harvest_records
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "plot_events_own_all" ON public.plot_events
+  FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "advice_feedback_own_all" ON public.advice_feedback
   FOR ALL USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
 
 -- ==============================================================================

@@ -1,6 +1,7 @@
 {
   "rules_version": "0.1.0-sample",
   "validated": false,
+  "source_system": "SAMPLE",
   "source_note": "SAMPLE placeholder rules for Phase 0 demo only. Replace with validated guidance (e.g., HaFAS / EIAR extension packages) and set validated: true.",
   "crops": [
     {
@@ -24,7 +25,7 @@
           "rule_id": "SAMPLE-TEF-01",
           "status": "SAMPLE",
           "condition": "always",
-          "text": "SAMPLE: Prepare a fine, firm seedbed and apply basal NPS + split Urea per local extension package.",
+          "text": "SAMPLE: Prepare a fine, firm seedbed and follow local HaFAS/EIAR extension guidance for basal NPS and split Urea.",
           "reason_template": "Selected for {crop} on {area_ha} ha (soil pH {ph}, {ph_conf} confidence; texture {texture}, {texture_conf} confidence)."
         },
         {
@@ -73,7 +74,7 @@
           "rule_id": "SAMPLE-WHT-01",
           "status": "SAMPLE",
           "condition": "always",
-          "text": "SAMPLE: Sow in rows with basal NPS at planting and split Urea top-dressing at tillering.",
+          "text": "SAMPLE: Sow in rows and follow validated HaFAS/EIAR package guidance for basal NPS at planting and split Urea at tillering.",
           "reason_template": "Baseline {crop} guidance for {area_ha} ha with pH {ph} ({ph_conf} confidence)."
         },
         {
@@ -122,7 +123,7 @@
           "rule_id": "SAMPLE-MAZ-01",
           "status": "SAMPLE",
           "condition": "always",
-          "text": "SAMPLE: Plant at recommended spacing and apply basal NPS at planting plus Urea side-dressing at knee height.",
+          "text": "SAMPLE: Plant at recommended spacing and follow validated HaFAS/EIAR package guidance for basal NPS and Urea side-dressing.",
           "reason_template": "Baseline {crop} plan using soil pH {ph} ({ph_conf} confidence) and texture {texture} ({texture_conf} confidence)."
         },
         {
@@ -171,7 +172,7 @@
           "rule_id": "SAMPLE-SRG-01",
           "status": "SAMPLE",
           "condition": "always",
-          "text": "SAMPLE: Use tie-ridging where rainfall is erratic and apply starter NPS with modest Urea at knee stage.",
+          "text": "SAMPLE: Use tie-ridging where rainfall is erratic and follow validated HaFAS/EIAR package guidance for starter NPS and Urea.",
           "reason_template": "Baseline {crop} plan for {area_ha} ha (pH {ph}, {ph_conf} confidence; organic carbon {oc} g/kg, {oc_conf} confidence)."
         },
         {

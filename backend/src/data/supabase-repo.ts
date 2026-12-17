@@ -6,11 +6,14 @@ import {
 } from "@supabase/ssr";
 import crypto from "crypto";
 import type {
+  AdviceFeedback,
   Farmer,
+  FeedbackScreen,
   HarvestRecord,
   Language,
   PhotoCues,
   Plot,
+  PlotEvent,
   PlotGeometry,
   PlotMedia,
   PlotMessage,
@@ -35,7 +38,7 @@ export function createSupabaseClientForRequest(
           value: value ?? "",
         }));
       },
-      setAll(cookiesToSet: Array<{ name: string; value: string; options?: Record<string, unknown> }>) {
+      setAll(cookiesToSet: Array<{ name: string; value: string; options: CookieOptions }>) {
         for (const { name, value, options } of cookiesToSet) {
           setCookiesOut.push(serializeCookieHeader(name, value, options));
         }
@@ -92,6 +95,40 @@ export class SupabaseDataRepository implements DataRepository {
     return data as Farmer;
   }
 
+  async updateFarmer(
+    ownerId: string,
+    farmerId: string,
+    input: { name?: string; village_or_woreda?: string }
+  ): Promise<Farmer | null> {
+    const supabase = this.client();
+    const patch: Record<string, unknown> = {};
+    if (input.name !== undefined) patch.name = input.name;
+    if (input.village_or_woreda !== undefined) {
+      patch.village_or_woreda = input.village_or_woreda;
+    }
+    const { data, error } = await supabase
+      .from("farmers")
+      .update(patch)
+      .eq("owner_id", ownerId)
+      .eq("id", farmerId)
+      .select()
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as Farmer) || null;
+  }
+
+  async deleteFarmer(ownerId: string, farmerId: string): Promise<boolean> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("farmers")
+      .delete()
+      .eq("owner_id", ownerId)
+      .eq("id", farmerId)
+      .select("id");
+    if (error) throw new Error(error.message);
+    return Array.isArray(data) && data.length > 0;
+  }
+
   async listPlots(ownerId: string): Promise<Plot[]> {
     const supabase = this.client();
     const { data, error } = await supabase
@@ -114,6 +151,9 @@ export class SupabaseDataRepository implements DataRepository {
         last_crop: String(row.last_crop || ""),
         inputs_used: String(row.inputs_used || ""),
         problems: String(row.problems || ""),
+        needs_visit: Boolean(row.needs_visit),
+        needs_visit_note: (row.needs_visit_note as string | null) ?? null,
+        needs_visit_at: (row.needs_visit_at as string | null) ?? null,
         created_at: String(row.created_at),
       };
     });
@@ -142,6 +182,9 @@ export class SupabaseDataRepository implements DataRepository {
       last_crop: String(data.last_crop || ""),
       inputs_used: String(data.inputs_used || ""),
       problems: String(data.problems || ""),
+      needs_visit: Boolean(data.needs_visit),
+      needs_visit_note: (data.needs_visit_note as string | null) ?? null,
+      needs_visit_at: (data.needs_visit_at as string | null) ?? null,
       created_at: String(data.created_at),
     };
   }
@@ -175,6 +218,52 @@ export class SupabaseDataRepository implements DataRepository {
       .select()
       .single();
     if (error) throw new Error(error.message);
+    return {
+      ...(data as Record<string, unknown>),
+      geometry: data.geometry_geojson as PlotGeometry,
+      area_ha: Number(data.area_ha),
+    } as Plot;
+  }
+
+  async updatePlot(
+    ownerId: string,
+    plotId: string,
+    input: {
+      name?: string;
+      geometry?: PlotGeometry;
+      area_ha?: number;
+      last_crop?: string;
+      inputs_used?: string;
+      problems?: string;
+      needs_visit?: boolean;
+      needs_visit_note?: string | null;
+      needs_visit_at?: string | null;
+    }
+  ): Promise<Plot | null> {
+    const supabase = this.client();
+    const patch: Record<string, unknown> = {};
+    if (input.name !== undefined) patch.name = input.name;
+    if (input.geometry !== undefined) {
+      patch.geometry = geometryToEwkt(input.geometry);
+      patch.geometry_geojson = input.geometry;
+    }
+    if (input.area_ha !== undefined) patch.area_ha = input.area_ha;
+    if (input.last_crop !== undefined) patch.last_crop = input.last_crop;
+    if (input.inputs_used !== undefined) patch.inputs_used = input.inputs_used;
+    if (input.problems !== undefined) patch.problems = input.problems;
+    if (input.needs_visit !== undefined) patch.needs_visit = input.needs_visit;
+    if (input.needs_visit_note !== undefined) patch.needs_visit_note = input.needs_visit_note;
+    if (input.needs_visit_at !== undefined) patch.needs_visit_at = input.needs_visit_at;
+
+    const { data, error } = await supabase
+      .from("plots")
+      .update(patch)
+      .eq("owner_id", ownerId)
+      .eq("id", plotId)
+      .select()
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return null;
     return {
       ...(data as Record<string, unknown>),
       geometry: data.geometry_geojson as PlotGeometry,
@@ -387,6 +476,90 @@ export class SupabaseDataRepository implements DataRepository {
       .single();
     if (error) throw new Error(error.message);
     return data as HarvestRecord;
+  }
+
+  async listPlotEvents(ownerId: string, plotId: string): Promise<PlotEvent[]> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("plot_events")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .eq("plot_id", plotId)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []) as PlotEvent[];
+  }
+
+  async addPlotEvent(
+    ownerId: string,
+    input: {
+      plot_id: string;
+      event_type: string;
+      title: string;
+      message: string;
+      source?: string;
+      payload?: Record<string, unknown>;
+    }
+  ): Promise<PlotEvent> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("plot_events")
+      .insert({
+        owner_id: ownerId,
+        plot_id: input.plot_id,
+        event_type: input.event_type,
+        title: input.title,
+        message: input.message,
+        source: input.source || "system",
+        payload: input.payload || {},
+      })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as PlotEvent;
+  }
+
+  async listFeedback(ownerId: string, plotId: string): Promise<AdviceFeedback[]> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("advice_feedback")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .eq("plot_id", plotId)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []) as AdviceFeedback[];
+  }
+
+  async addFeedback(
+    ownerId: string,
+    input: {
+      plot_id: string;
+      screen: FeedbackScreen;
+      helpful: boolean | null;
+      problem_report: string | null;
+      language: Language;
+      plan_id?: string | null;
+      message_id?: string | null;
+    }
+  ): Promise<AdviceFeedback> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("advice_feedback")
+      .insert({
+        owner_id: ownerId,
+        plot_id: input.plot_id,
+        screen: input.screen,
+        helpful: input.helpful,
+        problem_report: input.problem_report,
+        language: input.language,
+        plan_id: input.plan_id ?? null,
+        message_id: input.message_id ?? null,
+      })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as AdviceFeedback;
   }
 
   async updateProfileLanguage(userId: string, language: Language): Promise<void> {

@@ -1,9 +1,12 @@
 import type {
+  AdviceFeedback,
   Farmer,
+  FeedbackScreen,
   HarvestRecord,
   Language,
   PhotoCues,
   Plot,
+  PlotEvent,
   PlotGeometry,
   PlotMedia,
   PlotMessage,
@@ -19,6 +22,12 @@ export interface DataRepository {
     ownerId: string,
     input: { name: string; village_or_woreda: string; consent_at: string }
   ): Promise<Farmer>;
+  updateFarmer(
+    ownerId: string,
+    farmerId: string,
+    input: { name?: string; village_or_woreda?: string }
+  ): Promise<Farmer | null>;
+  deleteFarmer(ownerId: string, farmerId: string): Promise<boolean>;
 
   listPlots(ownerId: string): Promise<Plot[]>;
   getPlot(ownerId: string, plotId: string): Promise<Plot | null>;
@@ -34,6 +43,21 @@ export interface DataRepository {
       problems: string;
     }
   ): Promise<Plot>;
+  updatePlot(
+    ownerId: string,
+    plotId: string,
+    input: {
+      name?: string;
+      geometry?: PlotGeometry;
+      area_ha?: number;
+      last_crop?: string;
+      inputs_used?: string;
+      problems?: string;
+      needs_visit?: boolean;
+      needs_visit_note?: string | null;
+      needs_visit_at?: string | null;
+    }
+  ): Promise<Plot | null>;
 
   addPlotMedia(
     ownerId: string,
@@ -106,6 +130,33 @@ export interface DataRepository {
       estimated_yield_quintal: number | null;
     }
   ): Promise<HarvestRecord>;
+
+  listPlotEvents(ownerId: string, plotId: string): Promise<PlotEvent[]>;
+  addPlotEvent(
+    ownerId: string,
+    input: {
+      plot_id: string;
+      event_type: string;
+      title: string;
+      message: string;
+      source?: string;
+      payload?: Record<string, unknown>;
+    }
+  ): Promise<PlotEvent>;
+
+  listFeedback(ownerId: string, plotId: string): Promise<AdviceFeedback[]>;
+  addFeedback(
+    ownerId: string,
+    input: {
+      plot_id: string;
+      screen: FeedbackScreen;
+      helpful: boolean | null;
+      problem_report: string | null;
+      language: Language;
+      plan_id?: string | null;
+      message_id?: string | null;
+    }
+  ): Promise<AdviceFeedback>;
 
   updateProfileLanguage(userId: string, language: Language): Promise<void>;
   updateUserRole?(userId: string, role: Role): Promise<void>;

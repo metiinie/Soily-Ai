@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Mic, Square, Loader2 } from "lucide-react";
+import { Mic, Square, Loader2, Volume2, CheckCircle2 } from "lucide-react";
 import { useApp } from "./AppContext";
 
 interface VoiceOrTextInputProps {
@@ -28,6 +28,8 @@ export function VoiceOrTextInput({
   const { config, language, dict } = useApp();
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
+  const [recordedPath, setRecordedPath] = useState<string | null>(null);
+  const [playingBack, setPlayingBack] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -60,7 +62,6 @@ export function VoiceOrTextInput({
         });
         setTranscribing(true);
         try {
-          // 1. Save audio privately
           const ext = blob.type.includes("mp4") ? "mp4" : "webm";
           const uploadForm = new FormData();
           uploadForm.append("file", blob, `voice-${hintKey}.${ext}`);
@@ -72,9 +73,9 @@ export function VoiceOrTextInput({
           if (uploadRes.ok) {
             const up = (await uploadRes.json()) as { storage_path: string };
             storagePath = up.storage_path;
+            setRecordedPath(storagePath);
           }
 
-          // 2. Transcribe audio via speech provider
           const sttForm = new FormData();
           sttForm.append("audio", blob, `voice-${hintKey}.${ext}`);
           sttForm.append("language", language);
@@ -88,6 +89,8 @@ export function VoiceOrTextInput({
             if (data.text) {
               onChange(data.text);
               onAudioCaptured?.(storagePath, data.text);
+            } else if (storagePath) {
+              onAudioCaptured?.(storagePath, value);
             }
           }
         } catch {
@@ -110,9 +113,37 @@ export function VoiceOrTextInput({
     setRecording(false);
   };
 
+  const playRecorded = () => {
+    if (!recordedPath || playingBack) return;
+    setPlayingBack(true);
+    const audio = new Audio(`/api/media/${recordedPath}`);
+    audio.onended = () => setPlayingBack(false);
+    audio.onerror = () => setPlayingBack(false);
+    audio.play().catch(() => setPlayingBack(false));
+  };
+
   return (
     <div className="space-y-2 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xs">
-      <label className="block text-sm font-bold text-stone-900">{label}</label>
+      <div className="flex items-center justify-between gap-2">
+        <label className="block text-sm font-bold text-stone-900">{label}</label>
+        {recordedPath && (
+          <div className="flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
+              <CheckCircle2 className="h-3 w-3" />
+              <span>{dict.register.voiceRecorded}</span>
+            </span>
+            <button
+              type="button"
+              onClick={playRecorded}
+              disabled={playingBack}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-900"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              <span>{dict.register.playVoice}</span>
+            </button>
+          </div>
+        )}
+      </div>
 
       {config.speechEnabled && (
         <div className="flex items-center gap-2">
@@ -121,6 +152,7 @@ export function VoiceOrTextInput({
               type="button"
               onClick={startRecording}
               disabled={transcribing}
+              data-testid={testId ? `${testId}-mic` : undefined}
               className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-50 border border-emerald-300 px-3 py-2 text-sm font-semibold text-emerald-900 active:bg-emerald-100"
             >
               {transcribing ? (
