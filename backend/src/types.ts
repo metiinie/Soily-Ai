@@ -262,6 +262,64 @@ export interface ThisWeekSummary {
   has_planting_date: boolean;
 }
 
+export type ChannelKind = "telegram" | "sms" | "ivr";
+export type ChannelLinkStatus = "pending" | "opted_in" | "opted_out";
+
+export interface ChannelLink {
+  id: string;
+  owner_id: string;
+  farmer_id: string;
+  plot_id: string;
+  channel: ChannelKind;
+  phone_e164: string;
+  external_user_id: string | null;
+  language: Language;
+  status: ChannelLinkStatus;
+  opted_in_at: string | null;
+  opted_out_at: string | null;
+  created_at: string;
+}
+
+export type HarvestSessionStep =
+  | "idle"
+  | "awaiting_yield"
+  | "confirm_yield"
+  | "awaiting_cost"
+  | "confirm_cost"
+  | "awaiting_price"
+  | "confirm_price";
+
+export interface ChannelSession {
+  id: string;
+  owner_id: string;
+  channel_link_id: string;
+  plot_id: string;
+  step: HarvestSessionStep;
+  pending_value: number | null;
+  draft_data: {
+    crop?: string;
+    season?: Season;
+    year?: number;
+    yield_quintal?: number;
+    total_cost_etb?: number;
+    price_etb_per_quintal?: number;
+  };
+  updated_at: string;
+}
+
+export interface ChannelLog {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  channel: ChannelKind;
+  direction: "inbound" | "outbound";
+  message_text: string;
+  audio_path: string | null;
+  units_used: number;
+  unit_kind: "message" | "sms" | "ivr_minute" | "speech";
+  created_at: string;
+}
+
 export interface PlotEvent {
   id: string;
   owner_id: string;
@@ -341,6 +399,25 @@ export const CreateSeasonActivitySchema = z.object({
 
 export const WatchPreferencesSchema = z.object({
   muted_alert_types: z.array(z.enum(["dry_spell", "heavy_rain", "vegetation_drop"])),
+});
+
+export const CreateChannelLinkSchema = z.object({
+  plot_id: z.string().min(1),
+  channel: z.enum(["telegram", "sms", "ivr"]),
+  phone_e164: z.string().trim().min(9).max(20),
+  external_user_id: z.string().trim().max(120).nullable().optional(),
+  language: z.enum(["en", "am", "om"]).default("en"),
+  opt_in_now: z.boolean().default(false),
+});
+
+export const ChannelInboundSchema = z.object({
+  phone_e164: z.string().trim().optional(),
+  external_user_id: z.string().trim().optional(),
+  text: z.string().trim().max(1000).optional(),
+  voice_base64: z.string().optional(),
+  voice_mime_type: z.string().optional(),
+  voice_transcript_hint: z.string().max(400).optional(),
+  call_minutes: z.number().nonnegative().max(60).optional(),
 });
 
 export const AdviceFeedbackCreateSchema = z

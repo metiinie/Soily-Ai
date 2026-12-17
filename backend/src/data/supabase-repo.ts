@@ -8,6 +8,11 @@ import crypto from "crypto";
 import type {
   ActivityType,
   AdviceFeedback,
+  ChannelKind,
+  ChannelLink,
+  ChannelLinkStatus,
+  ChannelLog,
+  ChannelSession,
   Farmer,
   FeedbackScreen,
   HarvestRecord,
@@ -638,6 +643,153 @@ export class SupabaseDataRepository implements DataRepository {
       .single();
     if (error) throw new Error(error.message);
     return data as PlotIndicator;
+  }
+
+  async listChannelLinks(ownerId: string, plotId?: string): Promise<ChannelLink[]> {
+    const supabase = this.client();
+    let q = supabase.from("channel_links").select("*").eq("owner_id", ownerId);
+    if (plotId) q = q.eq("plot_id", plotId);
+    const { data, error } = await q.order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []) as ChannelLink[];
+  }
+
+  async createOrUpdateChannelLink(
+    ownerId: string,
+    input: {
+      farmer_id: string;
+      plot_id: string;
+      channel: ChannelKind;
+      phone_e164: string;
+      external_user_id: string | null;
+      language: Language;
+      status: ChannelLinkStatus;
+    }
+  ): Promise<ChannelLink> {
+    const supabase = this.client();
+    const now = new Date().toISOString();
+    const { data, error } = await supabase
+      .from("channel_links")
+      .insert({
+        owner_id: ownerId,
+        ...input,
+        opted_in_at: input.status === "opted_in" ? now : null,
+        opted_out_at: input.status === "opted_out" ? now : null,
+      })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ChannelLink;
+  }
+
+  async updateChannelLinkStatus(
+    ownerId: string,
+    linkId: string,
+    status: ChannelLinkStatus,
+    externalUserId?: string | null
+  ): Promise<ChannelLink | null> {
+    const supabase = this.client();
+    const now = new Date().toISOString();
+    const patch: Record<string, unknown> = { status };
+    if (externalUserId !== undefined) patch.external_user_id = externalUserId;
+    if (status === "opted_in") {
+      patch.opted_in_at = now;
+      patch.opted_out_at = null;
+    }
+    if (status === "opted_out") patch.opted_out_at = now;
+
+    const { data, error } = await supabase
+      .from("channel_links")
+      .update(patch)
+      .eq("owner_id", ownerId)
+      .eq("id", linkId)
+      .select()
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as ChannelLink) || null;
+  }
+
+  async findChannelLinkByEndpoint(
+    channel: ChannelKind,
+    phoneOrExternalId: string
+  ): Promise<ChannelLink | null> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("channel_links")
+      .select("*")
+      .eq("channel", channel)
+      .or(`phone_e164.eq.${phoneOrExternalId},external_user_id.eq.${phoneOrExternalId}`)
+      .limit(1)
+      .maybeSingle();
+    if (error) return null;
+    return (data as ChannelLink) || null;
+  }
+
+  async getChannelSession(
+    ownerId: string,
+    channelLinkId: string
+  ): Promise<ChannelSession | null> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("channel_sessions")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .eq("channel_link_id", channelLinkId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as ChannelSession) || null;
+  }
+
+  async saveChannelSession(
+    ownerId: string,
+    input: Omit<ChannelSession, "id" | "owner_id" | "updated_at">
+  ): Promise<ChannelSession> {
+    const supabase = this.client();
+    const existing = await this.getChannelSession(ownerId, input.channel_link_id);
+    if (existing) {
+      const { data, error } = await supabase
+        .from("channel_sessions")
+        .update({ ...input, updated_at: new Date().toISOString() })
+        .eq("id", existing.id)
+        .eq("owner_id", ownerId)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return data as ChannelSession;
+    }
+    const { data, error } = await supabase
+      .from("channel_sessions")
+      .insert({ owner_id: ownerId, ...input })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ChannelSession;
+  }
+
+  async addChannelLog(
+    ownerId: string,
+    input: Omit<ChannelLog, "id" | "owner_id" | "created_at">
+  ): Promise<ChannelLog> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("channel_logs")
+      .insert({ owner_id: ownerId, ...input })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ChannelLog;
+  }
+
+  async listChannelLogs(ownerId: string, limit = 50): Promise<ChannelLog[]> {
+    const supabase = this.client();
+    const { data, error } = await supabase
+      .from("channel_logs")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    return (data || []) as ChannelLog[];
   }
 
   async updateProfileLanguage(userId: string, language: Language): Promise<void> {

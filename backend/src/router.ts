@@ -2,6 +2,9 @@ import { z } from "zod";
 import { getRulesMetadata, generateSeasonPlan } from "./agronomy/rules-engine";
 import { summarizePlotHarvests } from "./analytics/harvest-analytics";
 import { getCurrentUser, signInUser, signOutUser, signUpUser } from "./auth/session";
+import { createChannelAdapter, normalizeEthiopianPhone } from "./channels";
+import { handleChannelInbound } from "./channels/channel-service";
+import { TelegramBotAdapter } from "./channels/telegram";
 import { getRepository, isSupabaseConfigured } from "./data";
 import { calculatePolygonAreaHa, getGeometryCentroid } from "./geo";
 import { checkAndConsumeQuota, getCapLimits, getUsageCapsStatus } from "./limits/usage-caps";
@@ -15,6 +18,8 @@ import {
 import { sanitizePhotoCues } from "./providers/vision/types";
 import {
   AdviceFeedbackCreateSchema,
+  ChannelInboundSchema,
+  CreateChannelLinkSchema,
   CreateFarmerSchema,
   CreatePlotEventSchema,
   CreatePlotSchema,
@@ -24,6 +29,7 @@ import {
   UpdateFarmerSchema,
   UpdatePlotSchema,
   WatchPreferencesSchema,
+  type ChannelKind,
   type Language,
   type PhotoCues,
 } from "./types";
@@ -126,6 +132,75 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     return jsonRes({ ok: true }, 202);
   }
 
+  // Channel webhook endpoint (Telegram / SMS / IVR inbound)
+  const webhookMatch = pathname.match(/^\/api\/channels\/webhook\/(telegram|sms|ivr)$/);
+  if (webhookMatch && method === "POST") {
+    const channel = webhookMatch[1] as ChannelKind;
+    if (channel === "telegram" && process.env.TELEGRAM_WEBHOOK_SECRET) {
+      const hdr = req.headers.get("x-telegram-bot-api-secret-token");
+      if (hdr !== process.env.TELEGRAM_WEBHOOK_SECRET) {
+        return jsonRes({ error: "Forbidden" }, 403);
+      }
+    }
+    const raw = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const hookRepo = getRepository("", []);
+
+    // Support native Telegram Bot API Update object as well as normalized JSON payload
+    if (channel === "telegram" && raw.message && typeof raw.message === "object") {
+      const msg = raw.message as {
+        chat?: { id?: number | string };
+        text?: string;
+        voice?: { file_id?: string; mime_type?: string };
+      };
+      const chatId = msg.chat?.id ? String(msg.chat.id) : "";
+      let voiceBuffer: Buffer | undefined;
+      let voiceMimeType: string | undefined;
+      if (msg.voice?.file_id) {
+        const adapter = createChannelAdapter("telegram");
+        if (adapter instanceof TelegramBotAdapter) {
+          const downloaded = await adapter.downloadVoiceFile(msg.voice.file_id);
+          voiceBuffer = downloaded.buffer;
+          voiceMimeType = downloaded.mimeType;
+        }
+      }
+      const res = await handleChannelInbound({
+        repo: hookRepo,
+        channel: "telegram",
+        phoneOrExternalId: chatId,
+        text: msg.text,
+        voiceBuffer,
+        voiceMimeType,
+      });
+      return jsonRes(res, res.status);
+    }
+
+    const parsed = ChannelInboundSchema.safeParse(raw);
+    if (!parsed.success) {
+      return jsonRes({ error: "Invalid inbound channel payload" }, 400);
+    }
+    const endpointId =
+      parsed.data.external_user_id ||
+      (parsed.data.phone_e164 ? normalizeEthiopianPhone(parsed.data.phone_e164) : "");
+    if (!endpointId) {
+      return jsonRes({ error: "phone_e164 or external_user_id is required" }, 400);
+    }
+    const voiceBuffer = parsed.data.voice_base64
+      ? Buffer.from(parsed.data.voice_base64, "base64")
+      : undefined;
+
+    const res = await handleChannelInbound({
+      repo: hookRepo,
+      channel,
+      phoneOrExternalId: endpointId,
+      text: parsed.data.text,
+      voiceBuffer,
+      voiceMimeType: parsed.data.voice_mime_type,
+      voiceTranscriptHint: parsed.data.voice_transcript_hint,
+      callMinutes: parsed.data.call_minutes,
+    });
+    return jsonRes(res, res.status);
+  }
+
   if (pathname === "/api/auth/login" && method === "POST") {
     try {
       const body = await req.json();
@@ -194,6 +269,62 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     return jsonRes({ error: "Unauthorized" }, 401, setCookies);
   }
   const repo = getRepository(cookieHeader, setCookies);
+
+  if (pathname === "/api/admin/spend" && method === "GET") {
+    const caps = getUsageCapsStatus();
+    const recentLogs = await repo.listChannelLogs(user.id, 40);
+    return jsonRes(
+      {
+        ...caps,
+        recentLogs,
+      },
+      200,
+      setCookies
+    );
+  }
+
+  if (pathname === "/api/channels/links") {
+    if (method === "GET") {
+      const plotId = url.searchParams.get("plot_id") || undefined;
+      const links = await repo.listChannelLinks(user.id, plotId);
+      return jsonRes({ links }, 200, setCookies);
+    }
+    if (method === "POST") {
+      const parsed = CreateChannelLinkSchema.safeParse(await req.json().catch(() => ({})));
+      if (!parsed.success) {
+        return jsonRes(
+          { error: parsed.error.issues[0]?.message || "Invalid channel link" },
+          400,
+          setCookies
+        );
+      }
+      const plot = await repo.getPlot(user.id, parsed.data.plot_id);
+      if (!plot) return jsonRes({ error: "Plot not found" }, 404, setCookies);
+      const link = await repo.createOrUpdateChannelLink(user.id, {
+        farmer_id: plot.farmer_id,
+        plot_id: plot.id,
+        channel: parsed.data.channel,
+        phone_e164: normalizeEthiopianPhone(parsed.data.phone_e164),
+        external_user_id: parsed.data.external_user_id ?? null,
+        language: parsed.data.language,
+        status: parsed.data.opt_in_now ? "opted_in" : "pending",
+      });
+      return jsonRes({ link }, 201, setCookies);
+    }
+  }
+
+  const chLinkAction = pathname.match(/^\/api\/channels\/links\/([^/]+)\/(opt-in|opt-out)$/);
+  if (chLinkAction && method === "POST") {
+    const linkId = decodeURIComponent(chLinkAction[1]);
+    const action = chLinkAction[2];
+    const updated = await repo.updateChannelLinkStatus(
+      user.id,
+      linkId,
+      action === "opt-in" ? "opted_in" : "opted_out"
+    );
+    if (!updated) return jsonRes({ error: "Channel link not found" }, 404, setCookies);
+    return jsonRes({ link: updated }, 200, setCookies);
+  }
 
   if (pathname === "/api/farmers") {
     if (method === "GET") {
@@ -433,7 +564,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     if (!sub && method === "GET") {
       const langParam = url.searchParams.get("lang");
       const reqLang: Language = langParam === "am" || langParam === "om" ? langParam : "en";
-      const [snapshot, plan, harvests, media, messages, events, feedback, activities, indicators] =
+      const [snapshot, plan, harvests, media, messages, events, feedback, activities, indicators, channel_links] =
         await Promise.all([
           repo.getLatestSnapshot(user.id, plotId),
           repo.getLatestPlan(user.id, plotId),
@@ -444,6 +575,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           repo.listFeedback(user.id, plotId),
           repo.listActivities(user.id, plotId),
           repo.listIndicators(user.id, plotId),
+          repo.listChannelLinks(user.id, plotId),
         ]);
       const harvest_summary = summarizePlotHarvests(plot, harvests);
       const this_week = getThisWeekSummary({ plot, activities, plan, language: reqLang });
@@ -461,6 +593,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           activities,
           indicators,
           this_week,
+          channel_links,
         },
         200,
         setCookies

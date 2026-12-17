@@ -15,6 +15,7 @@ import {
   Flag,
 } from "lucide-react";
 import { AdviceFeedbackCard } from "@/components/AdviceFeedbackCard";
+import { ChannelLinkCard } from "@/components/ChannelLinkCard";
 import { WatchSection } from "@/components/WatchSection";
 import { useApp } from "@/components/AppContext";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
@@ -22,6 +23,7 @@ import { DemoGuidanceBanner } from "@/components/DemoGuidanceBanner";
 import { ListenButton } from "@/components/ListenButton";
 import { getGeometryCentroid } from "@/lib/geo";
 import type {
+  ChannelLink,
   Confidence,
   PhotoCues,
   Plot,
@@ -86,6 +88,7 @@ export default function PlotDetailPage() {
   const [activities, setActivities] = useState<SeasonActivity[]>([]);
   const [indicators, setIndicators] = useState<PlotIndicator[]>([]);
   const [events, setEvents] = useState<PlotEvent[]>([]);
+  const [channelLinks, setChannelLinks] = useState<ChannelLink[]>([]);
 
   const fetchSnapshot = useCallback(
     async (force = false) => {
@@ -165,6 +168,7 @@ export default function PlotDetailPage() {
           indicators?: PlotIndicator[];
           events?: PlotEvent[];
           this_week?: ThisWeekSummary | null;
+          channel_links?: ChannelLink[];
         };
         if (!active) return;
         setPlot(data.plot);
@@ -172,6 +176,7 @@ export default function PlotDetailPage() {
         setActivities(data.activities || []);
         setIndicators(data.indicators || []);
         setEvents(data.events || []);
+        setChannelLinks(data.channel_links || []);
         setEditPlotName(data.plot.name);
         setEditAreaHa(String(data.plot.area_ha));
         setEditLastCrop(data.plot.last_crop || "");
@@ -935,6 +940,8 @@ export default function PlotDetailPage() {
         initialEvents={events}
         initialMutedTypes={plot.muted_alert_types || []}
       />
+
+      <ChannelLinkCard plotId={id} initialLinks={channelLinks} />
     </div>
   );
 }

@@ -1,6 +1,11 @@
 import type {
   ActivityType,
   AdviceFeedback,
+  ChannelKind,
+  ChannelLink,
+  ChannelLinkStatus,
+  ChannelLog,
+  ChannelSession,
   Farmer,
   FeedbackScreen,
   HarvestRecord,
@@ -186,6 +191,42 @@ export interface DataRepository {
     ownerId: string,
     input: Omit<PlotIndicator, "id" | "owner_id" | "created_at">
   ): Promise<PlotIndicator>;
+
+  listChannelLinks(ownerId: string, plotId?: string): Promise<ChannelLink[]>;
+  createOrUpdateChannelLink(
+    ownerId: string,
+    input: {
+      farmer_id: string;
+      plot_id: string;
+      channel: ChannelKind;
+      phone_e164: string;
+      external_user_id: string | null;
+      language: Language;
+      status: ChannelLinkStatus;
+    }
+  ): Promise<ChannelLink>;
+  updateChannelLinkStatus(
+    ownerId: string,
+    linkId: string,
+    status: ChannelLinkStatus,
+    externalUserId?: string | null
+  ): Promise<ChannelLink | null>;
+  findChannelLinkByEndpoint(
+    channel: ChannelKind,
+    phoneOrExternalId: string
+  ): Promise<ChannelLink | null>;
+
+  getChannelSession(ownerId: string, channelLinkId: string): Promise<ChannelSession | null>;
+  saveChannelSession(
+    ownerId: string,
+    input: Omit<ChannelSession, "id" | "owner_id" | "updated_at">
+  ): Promise<ChannelSession>;
+
+  addChannelLog(
+    ownerId: string,
+    input: Omit<ChannelLog, "id" | "owner_id" | "created_at">
+  ): Promise<ChannelLog>;
+  listChannelLogs(ownerId: string, limit?: number): Promise<ChannelLog[]>;
 
   updateProfileLanguage(userId: string, language: Language): Promise<void>;
   updateUserRole?(userId: string, role: Role): Promise<void>;

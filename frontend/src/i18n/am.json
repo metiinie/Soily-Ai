@@ -241,5 +241,26 @@
     "typeDrySpell": "ድርቅ",
     "typeHeavyRain": "ከባድ ዝናብ",
     "typeVegDrop": "የአረንጓዴነት መቀነስ"
+  },
+  "channels": {
+    "title": "ስልክ እና የመልዕክት መስመሮች",
+    "subtitle": "ስማርትፎን ለሌላቸው ገበሬዎች በቴሌግራም ድምጽ፣ ኤስኤምኤስ ወይም IVR ይድረሱ።",
+    "channelLabel": "መስመር",
+    "phoneLabel": "ስልክ ቁጥር (+251...)",
+    "externalIdLabel": "የቴሌግራም chat ID (አማራጭ)",
+    "linkBtn": "ስልክ አገናኝ",
+    "optInBtn": "ፍቃድ ስጥ",
+    "optOutBtn": "አቁም",
+    "statusOptedIn": "ተመዝግቧል",
+    "statusOptedOut": "ወጥቷል",
+    "statusPending": "በመጠበቅ ላይ",
+    "adminSpendLink": "ወጪ እና ገደቦች",
+    "adminSpendTitle": "የመስመር እና የድምጽ ወጪ",
+    "speechCalls": "የዛሬ የድምጽ ጥሪዎች",
+    "llmCalls": "የዛሬ AI ጥያቄዎች",
+    "smsSent": "የዛሬ SMS",
+    "ivrMinutes": "የዛሬ IVR ደቂቃዎች",
+    "estSpend": "ግምታዊ የዛሬ ወጪ (ብር)",
+    "recentActivity": "የቅርብ ጊዜ የመስመር እንቅስቃሴ"
   }
 }

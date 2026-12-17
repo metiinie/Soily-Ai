@@ -241,5 +241,26 @@
     "typeDrySpell": "Hongee",
     "typeHeavyRain": "Rooba cimaa",
     "typeVegDrop": "Hir'ina magariisummaa"
+  },
+  "channels": {
+    "title": "Bilbilaa fi Toora Ergaa",
+    "subtitle": "Qonnaan bultoota ismaartifoonii hin qabne sagalee Telegram, SMS ykn IVRtiin qaqqabi.",
+    "channelLabel": "Toora",
+    "phoneLabel": "Lakkoofsa bilbilaa (+251...)",
+    "externalIdLabel": "Chat ID Telegram (filannoo)",
+    "linkBtn": "Bilbila Walqabsiisi",
+    "optInBtn": "Galmaa'i",
+    "optOutBtn": "Dhaabi",
+    "statusOptedIn": "Galmaa'eera",
+    "statusOptedOut": "Ba'eera",
+    "statusPending": "Eegaa jira",
+    "adminSpendLink": "Baasii fi Daangaa",
+    "adminSpendTitle": "Baasii Tooraa fi Sagalee",
+    "speechCalls": "Waamicha sagalee har'aa",
+    "llmCalls": "Gaaffii AI har'aa",
+    "smsSent": "SMS har'aa",
+    "ivrMinutes": "Daqiiqaa IVR har'aa",
+    "estSpend": "Tilmaama baasii har'aa (ETB)",
+    "recentActivity": "Sochii Tooraa Dhiyoo"
   }
 }

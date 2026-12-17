@@ -83,6 +83,11 @@ All external API keys live **server-side only** inside `backend/.env`:
 6. **Vision Provider (`VISION_PROVIDER`)**:
    - `mock` (default): returns indicative visual surface cues only (never nutrient numbers).
    - `openai` / `gemini`: inspects the soil photo for colour, surface condition, and erosion signs; numeric nutrient keywords are stripped by `sanitizePhotoCues`.
+7. **Non-Smartphone Channels (`TELEGRAM_PROVIDER`, `SMS_PROVIDER`, `IVR_PROVIDER`)**:
+   - `mock` (default): all three channels run on zero-key mocks (`POST /api/channels/webhook/:channel`).
+   - `TELEGRAM_PROVIDER=live` uses `TELEGRAM_BOT_TOKEN` (voice notes in, voice replies out).
+   - **SMS & IVR** stay on mocks until a signed gateway agreement exists (`SMS_GATEWAY_AGREEMENT=true` / `IVR_GATEWAY_AGREEMENT=true`). Alerts and IVR scripts are capped at 2 sentences, and spoken/typed harvest numbers are always read back for confirmation before saving.
+   - View daily usage, limits, and estimated spend at `/admin/spend` (`GET /api/admin/spend`).
 
 ---
 

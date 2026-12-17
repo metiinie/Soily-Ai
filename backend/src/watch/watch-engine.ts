@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { z } from "zod";
+import { deliverAlertToPlotChannels } from "../channels/channel-service";
 import type { DataRepository } from "../data/repository";
 import { getGeometryCentroid } from "../geo";
 import { checkAndConsumeQuota } from "../limits/usage-caps";
@@ -360,6 +361,15 @@ export async function runDailyWatchForPlot(params: {
     alertsCreated.push(event);
     alertsToday += 1;
     alertsThisWeek += 1;
+
+    // Fan out Watch alert to opted-in Telegram/SMS/IVR channel links on this plot
+    await deliverAlertToPlotChannels({
+      repo,
+      ownerId,
+      plot,
+      alert: event,
+      language,
+    });
   }
 
   return { indicator, alertsCreated, suppressed };

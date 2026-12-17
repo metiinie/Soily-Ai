@@ -241,5 +241,26 @@
     "typeDrySpell": "Dry spell",
     "typeHeavyRain": "Heavy rain",
     "typeVegDrop": "Vegetation drop"
+  },
+  "channels": {
+    "title": "Phone & Messaging Channels",
+    "subtitle": "Reach farmers without smartphones via Telegram voice, SMS, or IVR.",
+    "channelLabel": "Channel",
+    "phoneLabel": "Phone number (+251...)",
+    "externalIdLabel": "Telegram chat ID (optional)",
+    "linkBtn": "Link Phone",
+    "optInBtn": "Opt In",
+    "optOutBtn": "Opt Out",
+    "statusOptedIn": "Opted in",
+    "statusOptedOut": "Opted out",
+    "statusPending": "Pending",
+    "adminSpendLink": "Spend & Limits",
+    "adminSpendTitle": "Channel & Speech Spend",
+    "speechCalls": "Speech calls today",
+    "llmCalls": "LLM calls today",
+    "smsSent": "SMS today",
+    "ivrMinutes": "IVR minutes today",
+    "estSpend": "Est. spend today (ETB)",
+    "recentActivity": "Recent Channel Activity"
   }
 }

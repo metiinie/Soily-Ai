@@ -2,6 +2,14 @@
 
 All notable changes to Soilly are documented in this file.
 
+## [Phase 3 - Non-Smartphone Channels (Telegram, SMS, IVR)] - 2026-12-17
+### Added
+- **Channel Adapters (`backend/src/channels/`):** Added `ChannelAdapter` interface with Telegram Bot adapter + mock (`telegram.ts`), SMS mock gateway + agreement-gated live stub (`sms.ts`), IVR mock gateway + agreement-gated live stub (`ivr.ts`), and 2-sentence script enforcement (`limitToTwoSentences`).
+- **Database Schema (`005_channels.sql`, `001_initial_schema.sql`):** Added `channel_links` (phone linking + opt-in/opt-out timestamps), `channel_sessions`, and `channel_logs` with owner RLS.
+- **Unified Channel Core (`backend/src/channels/channel-service.ts`):** Handles opt-in/opt-out in `en`/`am`/`om`, Watch alert fan-out, Telegram voice-in -> voice-out `"Why?"`, and the 3-question harvest flow with mandatory number read-back + `"yes"` confirmation before saving to the linked plot.
+- **Spend Caps & Admin View:** Extended `backend/src/limits/usage-caps.ts` with `sms` and `ivr_minutes` caps + ETB spend estimation, added `GET /api/admin/spend`, `GET`/`POST /api/channels/links`, `POST /api/channels/links/:id/opt-in|opt-out`, `POST /api/channels/webhook/:channel`, `<ChannelLinkCard />`, and `/admin/spend`.
+- **Tests:** Added `backend/tests/unit/channels.test.ts`.
+
 ## [Phase 2 - Watch] - 2026-12-17
 ### Added
 - **Data Files:** `backend/data/crop_calendar.json` (`validated: false`, sample stages & normal rainfall/NDVI ranges for `tef`, `wheat`, `maize`, `sorghum`) and `backend/data/alert_rules.json` (`validated: false`, `dry_spell`, `heavy_rain`, `vegetation_drop`, cooldowns, and per-plot daily/weekly limits).

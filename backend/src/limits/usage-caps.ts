@@ -1,4 +1,4 @@
-export type QuotaKind = "speech" | "llm";
+export type QuotaKind = "speech" | "llm" | "sms" | "ivr_minutes";
 
 interface DailyCounter {
   day: string;
@@ -9,17 +9,23 @@ interface DailyCounter {
 const counters: Record<QuotaKind, DailyCounter> = {
   speech: { day: "", global: 0, byUser: new Map() },
   llm: { day: "", global: 0, byUser: new Map() },
+  sms: { day: "", global: 0, byUser: new Map() },
+  ivr_minutes: { day: "", global: 0, byUser: new Map() },
 };
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function readPositiveInt(envVal: string | undefined, fallback: number): number {
+function readPositiveNumber(envVal: string | undefined, fallback: number): number {
   if (!envVal) return fallback;
   const parsed = Number(envVal);
   if (!Number.isFinite(parsed) || parsed < 0) return fallback;
-  return Math.floor(parsed);
+  return parsed;
+}
+
+function readPositiveInt(envVal: string | undefined, fallback: number): number {
+  return Math.floor(readPositiveNumber(envVal, fallback));
 }
 
 export function getCapLimits() {
@@ -28,7 +34,14 @@ export function getCapLimits() {
     speechGlobalDay: readPositiveInt(process.env.MAX_SPEECH_CALLS_GLOBAL_DAY, 500),
     llmPerUserDay: readPositiveInt(process.env.MAX_LLM_CALLS_PER_USER_DAY, 40),
     llmGlobalDay: readPositiveInt(process.env.MAX_LLM_CALLS_GLOBAL_DAY, 400),
+    smsPerUserDay: readPositiveInt(process.env.MAX_SMS_PER_USER_DAY, 20),
+    smsGlobalDay: readPositiveInt(process.env.MAX_SMS_GLOBAL_DAY, 200),
+    ivrMinutesPerUserDay: readPositiveNumber(process.env.MAX_IVR_MINUTES_PER_USER_DAY, 15),
+    ivrMinutesGlobalDay: readPositiveNumber(process.env.MAX_IVR_MINUTES_GLOBAL_DAY, 120),
     maxAudioBytes: readPositiveInt(process.env.MAX_AUDIO_BYTES, 2 * 1024 * 1024),
+    costPerSpeechEtb: readPositiveNumber(process.env.COST_PER_SPEECH_ETB, 0.5),
+    costPerSmsEtb: readPositiveNumber(process.env.COST_PER_SMS_ETB, 1.2),
+    costPerIvrMinuteEtb: readPositiveNumber(process.env.COST_PER_IVR_MIN_ETB, 2.5),
   };
 }
 
@@ -42,19 +55,33 @@ function syncDay(kind: QuotaKind, day: string): DailyCounter {
   return bucket;
 }
 
+function getCapsForKind(kind: QuotaKind, limits: ReturnType<typeof getCapLimits>) {
+  if (kind === "speech") {
+    return { userCap: limits.speechPerUserDay, globalCap: limits.speechGlobalDay };
+  }
+  if (kind === "llm") {
+    return { userCap: limits.llmPerUserDay, globalCap: limits.llmGlobalDay };
+  }
+  if (kind === "sms") {
+    return { userCap: limits.smsPerUserDay, globalCap: limits.smsGlobalDay };
+  }
+  return { userCap: limits.ivrMinutesPerUserDay, globalCap: limits.ivrMinutesGlobalDay };
+}
+
 export function checkAndConsumeQuota(
   kind: QuotaKind,
-  userId: string
+  userId: string,
+  amount = 1
 ):
   | { allowed: true; remainingUser: number; remainingGlobal: number }
   | { allowed: false; scope: "user" | "global"; limit: number; error: string } {
   const limits = getCapLimits();
-  const userCap = kind === "speech" ? limits.speechPerUserDay : limits.llmPerUserDay;
-  const globalCap = kind === "speech" ? limits.speechGlobalDay : limits.llmGlobalDay;
+  const { userCap, globalCap } = getCapsForKind(kind, limits);
   const bucket = syncDay(kind, todayUtc());
+  const delta = Math.max(0, amount);
 
   const userCount = bucket.byUser.get(userId) ?? 0;
-  if (bucket.global >= globalCap) {
+  if (bucket.global + delta > globalCap) {
     return {
       allowed: false,
       scope: "global",
@@ -62,7 +89,7 @@ export function checkAndConsumeQuota(
       error: `Daily ${kind} spending cap reached (${globalCap}/day). Please try again tomorrow.`,
     };
   }
-  if (userCount >= userCap) {
+  if (userCount + delta > userCap) {
     return {
       allowed: false,
       scope: "user",
@@ -71,12 +98,12 @@ export function checkAndConsumeQuota(
     };
   }
 
-  bucket.global += 1;
-  bucket.byUser.set(userId, userCount + 1);
+  bucket.global = Math.round((bucket.global + delta) * 100) / 100;
+  bucket.byUser.set(userId, Math.round((userCount + delta) * 100) / 100);
   return {
     allowed: true,
-    remainingUser: Math.max(0, userCap - (userCount + 1)),
-    remainingGlobal: Math.max(0, globalCap - bucket.global),
+    remainingUser: Math.max(0, Math.round((userCap - (userCount + delta)) * 100) / 100),
+    remainingGlobal: Math.max(0, Math.round((globalCap - bucket.global) * 100) / 100),
   };
 }
 
@@ -84,13 +111,27 @@ export function getUsageCapsStatus() {
   const day = todayUtc();
   const speechBucket = syncDay("speech", day);
   const llmBucket = syncDay("llm", day);
+  const smsBucket = syncDay("sms", day);
+  const ivrBucket = syncDay("ivr_minutes", day);
   const limits = getCapLimits();
+
+  const estimatedSpendEtb =
+    Math.round(
+      (speechBucket.global * limits.costPerSpeechEtb +
+        smsBucket.global * limits.costPerSmsEtb +
+        ivrBucket.global * limits.costPerIvrMinuteEtb) *
+        100
+    ) / 100;
+
   return {
     day,
     limits,
     usage: {
       speechGlobalToday: speechBucket.global,
       llmGlobalToday: llmBucket.global,
+      smsGlobalToday: smsBucket.global,
+      ivrMinutesGlobalToday: ivrBucket.global,
+      estimatedSpendEtb,
     },
   };
 }
@@ -98,4 +139,6 @@ export function getUsageCapsStatus() {
 export function resetUsageCapsForTest(): void {
   counters.speech = { day: "", global: 0, byUser: new Map() };
   counters.llm = { day: "", global: 0, byUser: new Map() };
+  counters.sms = { day: "", global: 0, byUser: new Map() };
+  counters.ivr_minutes = { day: "", global: 0, byUser: new Map() };
 }

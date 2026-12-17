@@ -108,6 +108,36 @@ export interface PlotEvent {
   created_at: string;
 }
 
+export type ChannelKind = "telegram" | "sms" | "ivr";
+
+export interface ChannelLink {
+  id: string;
+  owner_id: string;
+  farmer_id: string;
+  plot_id: string;
+  channel: ChannelKind;
+  phone_e164: string;
+  external_user_id: string | null;
+  language: Language;
+  status: "pending" | "opted_in" | "opted_out";
+  opted_in_at: string | null;
+  opted_out_at: string | null;
+  created_at: string;
+}
+
+export interface ChannelLog {
+  id: string;
+  owner_id: string;
+  plot_id: string;
+  channel: ChannelKind;
+  direction: "inbound" | "outbound";
+  message_text: string;
+  audio_path: string | null;
+  units_used: number;
+  unit_kind: "message" | "sms" | "ivr_minute" | "speech";
+  created_at: string;
+}
+
 export interface Plot {
   id: string;
   owner_id: string;

@@ -4,6 +4,11 @@ import path from "path";
 import type {
   ActivityType,
   AdviceFeedback,
+  ChannelKind,
+  ChannelLink,
+  ChannelLinkStatus,
+  ChannelLog,
+  ChannelSession,
   Farmer,
   FeedbackScreen,
   HarvestRecord,
@@ -43,6 +48,9 @@ interface LocalDbState {
   advice_feedback?: AdviceFeedback[];
   season_activities?: SeasonActivity[];
   plot_indicators?: PlotIndicator[];
+  channel_links?: ChannelLink[];
+  channel_sessions?: ChannelSession[];
+  channel_logs?: ChannelLog[];
 }
 
 function getDataPaths() {
@@ -77,6 +85,9 @@ function createInitialDb(): LocalDbState {
     advice_feedback: [],
     season_activities: [],
     plot_indicators: [],
+    channel_links: [],
+    channel_sessions: [],
+    channel_logs: [],
   };
 }
 
@@ -234,6 +245,15 @@ export class MockDataRepository implements DataRepository {
       }
       if (db.plot_indicators) {
         db.plot_indicators = db.plot_indicators.filter((i) => !removedPlotIds.has(i.plot_id));
+      }
+      if (db.channel_links) {
+        db.channel_links = db.channel_links.filter((c) => !removedPlotIds.has(c.plot_id));
+      }
+      if (db.channel_sessions) {
+        db.channel_sessions = db.channel_sessions.filter((s) => !removedPlotIds.has(s.plot_id));
+      }
+      if (db.channel_logs) {
+        db.channel_logs = db.channel_logs.filter((l) => !removedPlotIds.has(l.plot_id));
       }
       return true;
     });
@@ -739,6 +759,161 @@ export class MockDataRepository implements DataRepository {
       }
       return record;
     });
+  }
+
+  async listChannelLinks(ownerId: string, plotId?: string): Promise<ChannelLink[]> {
+    const db = await readDb();
+    return (db.channel_links || [])
+      .filter((c) => c.owner_id === ownerId && (!plotId || c.plot_id === plotId))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  async createOrUpdateChannelLink(
+    ownerId: string,
+    input: {
+      farmer_id: string;
+      plot_id: string;
+      channel: ChannelKind;
+      phone_e164: string;
+      external_user_id: string | null;
+      language: Language;
+      status: ChannelLinkStatus;
+    }
+  ): Promise<ChannelLink> {
+    return mutateDb((db) => {
+      const plot = db.plots.find((p) => p.id === input.plot_id && p.owner_id === ownerId);
+      if (!plot) throw new Error("Plot not found");
+      if (!db.channel_links) db.channel_links = [];
+      const existingIdx = db.channel_links.findIndex(
+        (c) =>
+          c.owner_id === ownerId &&
+          c.plot_id === input.plot_id &&
+          c.channel === input.channel &&
+          c.phone_e164 === input.phone_e164
+      );
+      const now = new Date().toISOString();
+      const record: ChannelLink = {
+        id: existingIdx >= 0 ? db.channel_links[existingIdx].id : crypto.randomUUID(),
+        owner_id: ownerId,
+        farmer_id: input.farmer_id,
+        plot_id: input.plot_id,
+        channel: input.channel,
+        phone_e164: input.phone_e164,
+        external_user_id:
+          input.external_user_id ??
+          (existingIdx >= 0 ? db.channel_links[existingIdx].external_user_id : null),
+        language: input.language,
+        status: input.status,
+        opted_in_at:
+          input.status === "opted_in"
+            ? now
+            : existingIdx >= 0
+              ? db.channel_links[existingIdx].opted_in_at
+              : null,
+        opted_out_at: input.status === "opted_out" ? now : null,
+        created_at:
+          existingIdx >= 0 ? db.channel_links[existingIdx].created_at : now,
+      };
+      if (existingIdx >= 0) db.channel_links[existingIdx] = record;
+      else db.channel_links.push(record);
+      return record;
+    });
+  }
+
+  async updateChannelLinkStatus(
+    ownerId: string,
+    linkId: string,
+    status: ChannelLinkStatus,
+    externalUserId?: string | null
+  ): Promise<ChannelLink | null> {
+    return mutateDb((db) => {
+      if (!db.channel_links) return null;
+      const idx = db.channel_links.findIndex((c) => c.id === linkId && c.owner_id === ownerId);
+      if (idx === -1) return null;
+      const now = new Date().toISOString();
+      const current = db.channel_links[idx];
+      const updated: ChannelLink = {
+        ...current,
+        status,
+        ...(externalUserId !== undefined ? { external_user_id: externalUserId } : {}),
+        ...(status === "opted_in" ? { opted_in_at: now, opted_out_at: null } : {}),
+        ...(status === "opted_out" ? { opted_out_at: now } : {}),
+      };
+      db.channel_links[idx] = updated;
+      return updated;
+    });
+  }
+
+  async findChannelLinkByEndpoint(
+    channel: ChannelKind,
+    phoneOrExternalId: string
+  ): Promise<ChannelLink | null> {
+    const db = await readDb();
+    const target = phoneOrExternalId.trim();
+    const matches = (db.channel_links || []).filter(
+      (c) =>
+        c.channel === channel &&
+        (c.phone_e164 === target || (c.external_user_id && c.external_user_id === target))
+    );
+    return matches[0] || null;
+  }
+
+  async getChannelSession(
+    ownerId: string,
+    channelLinkId: string
+  ): Promise<ChannelSession | null> {
+    const db = await readDb();
+    return (
+      (db.channel_sessions || []).find(
+        (s) => s.owner_id === ownerId && s.channel_link_id === channelLinkId
+      ) || null
+    );
+  }
+
+  async saveChannelSession(
+    ownerId: string,
+    input: Omit<ChannelSession, "id" | "owner_id" | "updated_at">
+  ): Promise<ChannelSession> {
+    return mutateDb((db) => {
+      if (!db.channel_sessions) db.channel_sessions = [];
+      const idx = db.channel_sessions.findIndex(
+        (s) => s.owner_id === ownerId && s.channel_link_id === input.channel_link_id
+      );
+      const record: ChannelSession = {
+        ...input,
+        id: idx >= 0 ? db.channel_sessions[idx].id : crypto.randomUUID(),
+        owner_id: ownerId,
+        updated_at: new Date().toISOString(),
+      };
+      if (idx >= 0) db.channel_sessions[idx] = record;
+      else db.channel_sessions.push(record);
+      return record;
+    });
+  }
+
+  async addChannelLog(
+    ownerId: string,
+    input: Omit<ChannelLog, "id" | "owner_id" | "created_at">
+  ): Promise<ChannelLog> {
+    return mutateDb((db) => {
+      if (!db.channel_logs) db.channel_logs = [];
+      const record: ChannelLog = {
+        ...input,
+        id: crypto.randomUUID(),
+        owner_id: ownerId,
+        created_at: new Date().toISOString(),
+      };
+      db.channel_logs.push(record);
+      return record;
+    });
+  }
+
+  async listChannelLogs(ownerId: string, limit = 50): Promise<ChannelLog[]> {
+    const db = await readDb();
+    return (db.channel_logs || [])
+      .filter((l) => l.owner_id === ownerId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, limit);
   }
 
   async updateProfileLanguage(userId: string, language: Language): Promise<void> {
