@@ -52,30 +52,32 @@ export default function PartnerPortalPage() {
   }, [load]);
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Lock className="h-5 w-5 text-emerald-800" />
-          <h1 className="text-lg font-extrabold text-stone-900">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-[#123826]">
+            <Lock className="h-4 w-4" />
+          </span>
+          <h1 className="text-lg font-extrabold tracking-tight text-stone-900">
             {dict.sharing.partnerPortalTitle}
           </h1>
         </div>
         <button
           type="button"
           onClick={() => void load()}
-          className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 text-xs font-bold text-stone-800"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#d6d0c2] bg-white px-3 text-xs font-bold text-stone-800 shadow-2xs"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           <span>{dict.app.retry}</span>
         </button>
       </div>
 
-      <p className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs font-medium text-sky-950">
+      <p className="rounded-2xl border border-sky-200 bg-sky-50/90 p-3.5 text-xs font-semibold text-sky-950 leading-relaxed">
         {dict.sharing.partnerPortalNotice}
       </p>
 
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-800">
           {error}
         </div>
       )}
@@ -83,7 +85,7 @@ export default function PartnerPortalPage() {
       {!loading && !error && records.length === 0 && (
         <div
           data-testid="partner-empty-state"
-          className="rounded-2xl border border-stone-200 bg-white p-5 text-center text-xs font-semibold text-stone-600"
+          className="soily-card p-6 text-center text-xs font-semibold text-stone-600"
         >
           {dict.sharing.noGrantedRecords}
         </div>
@@ -94,7 +96,7 @@ export default function PartnerPortalPage() {
           <section
             key={item.grant_id}
             data-testid={`partner-record-${item.grant_id}`}
-            className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2.5 text-xs shadow-xs"
+            className="soily-card p-4 space-y-2.5 text-xs"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -111,18 +113,15 @@ export default function PartnerPortalPage() {
               )}
             </div>
 
-            <p className="text-[11px] text-stone-600">
+            <p className="text-[11px] text-stone-600 tabular-nums">
               Granted: {item.granted_at.slice(0, 10)} · Expires: {item.expires_at.slice(0, 10)} ·
               Scopes: <strong>{item.scopes.join(", ")}</strong>
             </p>
 
             <div className="space-y-2">
               {item.record.plots.map((p) => (
-                <div
-                  key={p.plot_id}
-                  className="rounded-xl border border-stone-200 bg-stone-50 p-2.5 space-y-1"
-                >
-                  <p className="font-bold text-stone-900">
+                <div key={p.plot_id} className="soily-card-subtle p-3 space-y-1">
+                  <p className="font-extrabold text-stone-900">
                     {p.name} ({p.area_ha} ha)
                   </p>
                   {p.geometry && (
@@ -132,7 +131,7 @@ export default function PartnerPortalPage() {
                   )}
                   {p.seasons &&
                     p.seasons.map((s, idx) => (
-                      <p key={idx} className="text-[11px] text-stone-700">
+                      <p key={idx} className="text-[11px] text-stone-700 tabular-nums">
                         {s.year} {s.season} · Crop: {s.crop}
                         {s.yield_quintal !== undefined ? ` · Yield: ${s.yield_quintal} q` : ""}
                         {s.revenue_etb !== undefined
@@ -152,7 +151,7 @@ export default function PartnerPortalPage() {
             <a
               href={`/api/partner/records/${item.grant_id}/pdf`}
               data-testid={`partner-pdf-${item.grant_id}`}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-800 px-3 font-bold text-white"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1a5338] px-3.5 font-extrabold text-white"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{dict.sharing.downloadSignedPdf}</span>

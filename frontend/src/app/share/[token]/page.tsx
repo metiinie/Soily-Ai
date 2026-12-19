@@ -67,14 +67,16 @@ export default function ShareVerificationPage() {
   const { record } = data;
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="space-y-4">
       <section
         data-testid="share-verified-card"
-        className="rounded-2xl border border-emerald-200 bg-white p-4 space-y-3 text-xs shadow-xs"
+        className="soily-card border-emerald-200 p-4 space-y-3 text-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="text-lg font-extrabold text-stone-900">{record.farmer_name}</h1>
+            <h1 className="text-lg font-extrabold tracking-tight text-stone-900">
+              {record.farmer_name}
+            </h1>
             <p className="text-stone-600">{record.village_or_woreda}</p>
           </div>
           {data.verified && (
@@ -85,15 +87,15 @@ export default function ShareVerificationPage() {
           )}
         </div>
 
-        <p className="text-stone-600">
+        <p className="text-stone-600 tabular-nums">
           Shared with <strong>{data.partner_name}</strong> ({data.partner_kind}) · Expires{" "}
           {data.expires_at.slice(0, 10)} · Scopes: {record.scopes_included.join(", ")}
         </p>
 
         <div className="space-y-2">
           {record.plots.map((p) => (
-            <div key={p.plot_id} className="rounded-xl border border-stone-200 bg-stone-50 p-3 space-y-1">
-              <p className="font-bold text-stone-900">
+            <div key={p.plot_id} className="soily-card-subtle p-3 space-y-1">
+              <p className="font-extrabold text-stone-900">
                 {p.name} ({p.area_ha} ha)
               </p>
               {p.geometry && (
@@ -101,7 +103,7 @@ export default function ShareVerificationPage() {
               )}
               {p.seasons &&
                 p.seasons.map((s, i) => (
-                  <p key={i} className="text-stone-700">
+                  <p key={i} className="text-stone-700 tabular-nums">
                     {s.year} {s.season} · Crop: {s.crop}
                     {s.yield_quintal !== undefined ? ` · Yield: ${s.yield_quintal} q` : ""}
                     {s.revenue_etb !== undefined
@@ -125,9 +127,9 @@ export default function ShareVerificationPage() {
         <a
           href={`/api/share/${encodeURIComponent(token)}/pdf`}
           data-testid="share-pdf-btn"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 font-bold text-white"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#1a5338] px-4 font-extrabold text-white"
         >
-          <Download className="h-4 w-4" />
+          <Download className="h-4 w-4 text-lime-300" />
           <span>{dict.sharing.downloadSignedPdf}</span>
         </a>
       </section>

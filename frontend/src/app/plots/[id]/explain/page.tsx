@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Loader2, Mic, Send, Square } from "lucide-react";
+import { ArrowLeft, Loader2, Mic, Send, Sparkles, Sprout, Square } from "lucide-react";
 import { AdviceFeedbackCard } from "@/components/AdviceFeedbackCard";
 import { useApp } from "@/components/AppContext";
 import { ListenButton } from "@/components/ListenButton";
@@ -142,36 +142,43 @@ export default function ExplainPage() {
     }
   };
 
+  const lastAssistantMsg = [...messages].reverse().find((m) => m.role === "assistant");
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
+      {/* Header */}
+      <div className="flex items-center gap-3">
         <Link
           href={`/plots/${id}`}
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-stone-300 bg-white"
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#e5dfd0] bg-white text-stone-700 shadow-2xs transition hover:bg-stone-50"
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
-        <div>
-          <h1 className="text-lg font-extrabold text-stone-900">{dict.explain.title}</h1>
-          <p className="text-xs text-stone-600">{plot?.name || ""}</p>
+        <div className="min-w-0">
+          <h1 className="text-lg font-extrabold tracking-tight text-stone-900">
+            {dict.explain.title}
+          </h1>
+          <p className="truncate text-xs font-semibold text-[#1a5338]">{plot?.name || ""}</p>
         </div>
       </div>
 
-      <p className="text-xs text-stone-600">{dict.explain.subtitle}</p>
+      <p className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 px-3.5 py-2.5 text-xs font-medium text-emerald-950">
+        {dict.explain.subtitle}
+      </p>
 
       {focusedAlert && (
         <div
           data-testid="focused-alert-banner"
-          className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs space-y-1.5"
+          className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs space-y-2 shadow-2xs"
         >
           <p className="font-extrabold text-amber-950">{focusedAlert.title}</p>
-          <p className="text-stone-700">{focusedAlert.message}</p>
+          <p className="text-stone-700 leading-relaxed">{focusedAlert.message}</p>
           <button
             type="button"
             onClick={() => void askText(dict.watch.whyAlert)}
             disabled={sending}
             data-testid="ask-why-alert-btn"
-            className="min-h-[36px] rounded-lg bg-amber-800 px-3 text-xs font-bold text-white"
+            className="min-h-[38px] rounded-xl bg-amber-800 px-3.5 text-xs font-bold text-white"
           >
             {dict.watch.whyAlert}
           </button>
@@ -185,48 +192,61 @@ export default function ExplainPage() {
           onClick={() => askText(dict.explain.quickChips.whyCrop)}
           disabled={sending}
           data-testid="chip-why-crop"
-          className="min-h-[44px] rounded-full border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#123826] shadow-2xs transition hover:bg-emerald-50 active:scale-[0.98]"
         >
-          {dict.explain.quickChips.whyCrop}
+          <Sparkles className="h-3.5 w-3.5 text-emerald-700" />
+          <span>{dict.explain.quickChips.whyCrop}</span>
         </button>
         <button
           type="button"
           onClick={() => askText(dict.explain.quickChips.soilMean)}
           disabled={sending}
           data-testid="chip-soil-mean"
-          className="min-h-[44px] rounded-full border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#123826] shadow-2xs transition hover:bg-emerald-50 active:scale-[0.98]"
         >
-          {dict.explain.quickChips.soilMean}
+          <Sprout className="h-3.5 w-3.5 text-emerald-700" />
+          <span>{dict.explain.quickChips.soilMean}</span>
         </button>
         <button
           type="button"
           onClick={() => askText(dict.explain.quickChips.harvestSummary)}
           disabled={sending}
           data-testid="chip-harvest-summary"
-          className="min-h-[44px] rounded-full border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-950"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-extrabold text-amber-950 shadow-2xs transition hover:bg-amber-100 active:scale-[0.98]"
         >
-          {dict.explain.quickChips.harvestSummary}
+          <span>{dict.explain.quickChips.harvestSummary}</span>
         </button>
       </div>
 
       {/* Transcript & Playback */}
       <div
         data-testid="explain-messages"
-        className="space-y-3 rounded-2xl border border-stone-200 bg-white p-3.5 min-h-[220px]"
+        className="soily-card space-y-3 p-4 min-h-[240px]"
       >
         {messages.length === 0 ? (
-          <p className="py-12 text-center text-xs text-stone-500">{dict.explain.emptyChat}</p>
+          <div className="flex flex-col items-center justify-center py-12 text-center space-y-2">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+              <Sprout className="h-5 w-5" />
+            </div>
+            <p className="max-w-xs text-xs font-medium text-stone-500">{dict.explain.emptyChat}</p>
+          </div>
         ) : (
           messages.map((m) => (
             <div
               key={m.id}
               data-testid={`msg-${m.role}`}
-              className={`rounded-2xl p-3 text-sm ${
+              className={`rounded-2xl p-3.5 text-sm ${
                 m.role === "user"
-                  ? "ml-8 bg-emerald-800 text-white"
-                  : "mr-4 border border-stone-200 bg-stone-50 text-stone-900 space-y-2"
+                  ? "ml-8 rounded-br-sm bg-gradient-to-br from-[#123826] to-[#1a5338] text-white shadow-xs"
+                  : "mr-4 rounded-bl-sm border border-[#e5dfd0] bg-[#faf8f3] text-stone-900 space-y-2.5"
               }`}
             >
+              {m.role === "assistant" && (
+                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#1a5338]">
+                  <Sprout className="h-3.5 w-3.5" />
+                  <span>{dict.app.name}</span>
+                </div>
+              )}
               <p className="leading-relaxed">{m.text}</p>
               {m.role === "assistant" && (
                 <ListenButton
@@ -239,8 +259,8 @@ export default function ExplainPage() {
         )}
 
         {sending && (
-          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800">
-            <Loader2 className="h-4 w-4 animate-spin" />
+          <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-[#123826]">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
             <span>{dict.app.loading}</span>
           </div>
         )}
@@ -257,7 +277,7 @@ export default function ExplainPage() {
           e.preventDefault();
           void askText(question);
         }}
-        className="space-y-2 rounded-2xl border border-stone-200 bg-white p-3"
+        className="soily-card space-y-2.5 p-3.5"
       >
         {config.speechEnabled && (
           <button
@@ -265,13 +285,19 @@ export default function ExplainPage() {
             onClick={toggleMic}
             disabled={sending}
             data-testid="explain-mic-btn"
-            className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl font-bold text-sm ${
+            className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl font-extrabold text-xs transition ${
               recording
                 ? "bg-rose-600 text-white animate-pulse"
-                : "bg-emerald-100 text-emerald-950 border border-emerald-300"
+                : "border border-emerald-300 bg-emerald-50 text-[#123826] hover:bg-emerald-100"
             }`}
           >
-            {recording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-5 w-5" />}
+            {recording ? (
+              <Square className="h-4 w-4 fill-current" />
+            ) : (
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1a5338] text-white">
+                <Mic className="h-3.5 w-3.5" />
+              </span>
+            )}
             <span>{recording ? dict.register.stopRecording : dict.explain.micPrompt}</span>
           </button>
         )}
@@ -283,16 +309,16 @@ export default function ExplainPage() {
             onChange={(e) => setQuestion(e.target.value)}
             placeholder={dict.explain.inputPlaceholder}
             data-testid="explain-input"
-            className="flex-1 min-h-[48px] rounded-xl border border-stone-300 bg-stone-50 px-3 text-base"
+            className="soily-input flex-1 min-h-[48px] px-3.5 text-sm font-medium"
           />
           <button
             type="submit"
             disabled={sending || !question.trim()}
             data-testid="explain-send-btn"
-            className="flex min-h-[48px] min-w-[56px] items-center justify-center rounded-xl bg-emerald-800 px-3 text-white disabled:opacity-50"
+            className="flex min-h-[48px] min-w-[52px] items-center justify-center rounded-xl bg-[#1a5338] px-3 text-white shadow-xs transition hover:bg-[#123826] disabled:opacity-45"
             aria-label={dict.explain.send}
           >
-            <Send className="h-5 w-5" />
+            <Send className="h-4.5 w-4.5" />
           </button>
         </div>
       </form>
@@ -300,7 +326,7 @@ export default function ExplainPage() {
       <AdviceFeedbackCard
         plotId={id}
         screen="explain"
-        messageId={[...messages].reverse().find((m) => m.role === "assistant")?.id ?? null}
+        messageId={lastAssistantMsg?.id ?? null}
       />
     </div>
   );

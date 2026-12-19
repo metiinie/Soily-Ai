@@ -62,12 +62,12 @@ export function ListenButton({ text, audioUrl, className = "" }: ListenButtonPro
       onClick={handleListen}
       disabled={playing}
       data-testid="listen-button"
-      className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm active:scale-[0.98] disabled:opacity-70 ${className}`}
+      className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#1a5338] px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#123826] active:scale-[0.97] disabled:opacity-70 ${className}`}
     >
       {playing ? (
-        <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+        <Loader2 className="h-4 w-4 animate-spin text-lime-300" aria-hidden="true" />
       ) : (
-        <Volume2 className="h-5 w-5" aria-hidden="true" />
+        <Volume2 className="h-4 w-4 text-lime-300" aria-hidden="true" />
       )}
       <span>{playing ? dict.app.listening : dict.app.listen}</span>
     </button>

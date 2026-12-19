@@ -123,9 +123,9 @@ export function VoiceOrTextInput({
   };
 
   return (
-    <div className="space-y-2 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xs">
-      <div className="flex items-center justify-between gap-2">
-        <label className="block text-sm font-bold text-stone-900">{label}</label>
+    <div className="soily-card-subtle space-y-2.5 p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="block text-[13px] font-extrabold text-stone-900">{label}</label>
         {recordedPath && (
           <div className="flex items-center gap-1.5">
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
@@ -136,7 +136,7 @@ export function VoiceOrTextInput({
               type="button"
               onClick={playRecorded}
               disabled={playingBack}
-              className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-900"
+              className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-emerald-300 bg-white px-2.5 text-[11px] font-bold text-emerald-900 transition hover:bg-emerald-50"
             >
               <Volume2 className="h-3.5 w-3.5" />
               <span>{dict.register.playVoice}</span>
@@ -153,12 +153,14 @@ export function VoiceOrTextInput({
               onClick={startRecording}
               disabled={transcribing}
               data-testid={testId ? `${testId}-mic` : undefined}
-              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-50 border border-emerald-300 px-3 py-2 text-sm font-semibold text-emerald-900 active:bg-emerald-100"
+              className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-300/80 bg-emerald-50/90 px-3 py-2 text-xs font-extrabold text-emerald-950 transition hover:bg-emerald-100 active:scale-[0.99]"
             >
               {transcribing ? (
-                <Loader2 className="h-5 w-5 animate-spin text-emerald-700" />
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
               ) : (
-                <Mic className="h-5 w-5 text-emerald-700" />
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-700 text-white">
+                  <Mic className="h-3.5 w-3.5" />
+                </span>
               )}
               <span>{transcribing ? dict.app.loading : dict.register.micHoldOrTap}</span>
             </button>
@@ -166,16 +168,16 @@ export function VoiceOrTextInput({
             <button
               type="button"
               onClick={stopRecording}
-              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-rose-600 px-3 py-2 text-sm font-bold text-white animate-pulse"
+              className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-rose-600 px-3 py-2 text-xs font-extrabold text-white shadow-sm animate-pulse"
             >
-              <Square className="h-4 w-4 fill-current" />
+              <Square className="h-3.5 w-3.5 fill-current" />
               <span>{dict.register.stopRecording}</span>
             </button>
           )}
         </div>
       )}
 
-      {micError && <p className="text-xs text-amber-700">{micError}</p>}
+      {micError && <p className="text-[11px] font-semibold text-amber-800">{micError}</p>}
 
       <input
         type={inputType}
@@ -184,7 +186,7 @@ export function VoiceOrTextInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder || dict.register.typeFallback}
         data-testid={testId}
-        className="w-full min-h-[48px] rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-base text-stone-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+        className="soily-input w-full min-h-[46px] bg-white px-3.5 py-2.5 text-sm font-medium"
       />
     </div>
   );

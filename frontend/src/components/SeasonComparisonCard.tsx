@@ -20,9 +20,9 @@ export function SeasonComparisonCard({ rows, title }: SeasonComparisonCardProps)
   return (
     <section
       data-testid="season-comparison-card"
-      className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3"
+      className="soily-card p-4 space-y-3"
     >
-      <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-stone-900">
+      <h2 className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
         <BarChart3 className="h-4 w-4 text-emerald-700" />
         <span>{title || dict.orgs.seasonComparisonTitle}</span>
       </h2>
@@ -40,26 +40,25 @@ export function SeasonComparisonCard({ rows, title }: SeasonComparisonCardProps)
               <div
                 key={`${r.year}-${r.season}`}
                 data-testid={`season-row-${r.year}-${r.season}`}
-                className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs space-y-1.5"
+                className="soily-card-subtle p-3 text-xs space-y-2"
               >
                 <div className="flex items-center justify-between font-extrabold text-stone-900">
                   <span>
                     {r.year} {r.season} (n = {r.n} plots)
                   </span>
-                  <span className="text-emerald-900">
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[#123826] tabular-nums">
                     {r.avg_yield_q_per_ha !== null ? `${r.avg_yield_q_per_ha} q/ha` : missing}
                   </span>
                 </div>
 
-                {/* Simple visual bar showing n and relative yield */}
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-stone-200">
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-stone-200/80">
                   <div
-                    className="h-full rounded-full bg-emerald-700"
+                    className="h-full rounded-full bg-gradient-to-r from-[#1a5338] to-emerald-500 transition-all"
                     style={{ width: `${pct}%` }}
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-1 text-[11px] text-stone-700">
+                <div className="grid grid-cols-2 gap-1.5 text-[11px] text-stone-700 tabular-nums">
                   <span>
                     {dict.orgs.estVsActual}:{" "}
                     {r.avg_estimated_q_per_ha !== null

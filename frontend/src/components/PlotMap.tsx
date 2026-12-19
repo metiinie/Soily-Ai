@@ -92,17 +92,17 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
       for (const [lon, lat] of polyPoints) {
         L.circleMarker([lat, lon], {
           radius: 6,
-          color: "#14532d",
-          fillColor: "#84cc16",
+          color: "#123826",
+          fillColor: "#a3e635",
           fillOpacity: 1,
         }).addTo(group);
       }
       if (polyPoints.length >= 2) {
         const latLngs = polyPoints.map(([lon, lat]) => [lat, lon] as [number, number]);
         if (polyPoints.length >= 3) {
-          L.polygon(latLngs, { color: "#15803d", fillOpacity: 0.25 }).addTo(group);
+          L.polygon(latLngs, { color: "#1a5338", fillOpacity: 0.25 }).addTo(group);
         } else {
-          L.polyline(latLngs, { color: "#15803d" }).addTo(group);
+          L.polyline(latLngs, { color: "#1a5338" }).addTo(group);
         }
       }
       return;
@@ -112,7 +112,7 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
       const [lon, lat] = geometry.coordinates;
       L.circleMarker([lat, lon], {
         radius: 9,
-        color: "#14532d",
+        color: "#123826",
         weight: 3,
         fillColor: "#22c55e",
         fillOpacity: 0.9,
@@ -121,7 +121,7 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
       const latLngs = geometry.coordinates[0].map(
         ([lon, lat]) => [lat, lon] as [number, number]
       );
-      L.polygon(latLngs, { color: "#15803d", fillOpacity: 0.25 }).addTo(group);
+      L.polygon(latLngs, { color: "#1a5338", fillOpacity: 0.25 }).addTo(group);
     }
   }, [geometry, mode, polyPoints]);
 
@@ -176,19 +176,19 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
       : `${dict.register.modePin}: ${geometry.coordinates[1].toFixed(4)}, ${geometry.coordinates[0].toFixed(4)}`;
 
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-2">
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <button
           type="button"
           onClick={handleUseGps}
           data-testid="map-gps-btn"
-          className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900"
+          className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50/90 px-3 py-2 text-xs font-extrabold text-emerald-950 transition hover:bg-emerald-100 active:scale-[0.99]"
         >
-          <Crosshair className="h-4 w-4" />
+          <Crosshair className="h-4 w-4 text-emerald-700" />
           <span>{dict.register.useGps}</span>
         </button>
 
-        <div className="flex gap-1">
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#f2efe5] p-1">
           <button
             type="button"
             onClick={() => {
@@ -197,13 +197,13 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
               setPolygonDone(false);
             }}
             data-testid="map-mode-pin"
-            className={`flex min-h-[48px] flex-1 items-center justify-center gap-1 rounded-xl border px-2 text-xs font-bold ${
+            className={`flex min-h-[38px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-extrabold transition ${
               mode === "pin"
-                ? "border-emerald-700 bg-emerald-700 text-white"
-                : "border-stone-300 bg-white text-stone-700"
+                ? "bg-[#1a5338] text-white shadow-xs"
+                : "text-stone-700 hover:bg-white/60"
             }`}
           >
-            <MapPin className="h-4 w-4" />
+            <MapPin className="h-3.5 w-3.5" />
             <span>{dict.register.modePin}</span>
           </button>
           <button
@@ -214,63 +214,69 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
               setPolygonDone(false);
             }}
             data-testid="map-mode-boundary"
-            className={`flex min-h-[48px] flex-1 items-center justify-center gap-1 rounded-xl border px-2 text-xs font-bold ${
+            className={`flex min-h-[38px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-extrabold transition ${
               mode === "polygon"
-                ? "border-emerald-700 bg-emerald-700 text-white"
-                : "border-stone-300 bg-white text-stone-700"
+                ? "bg-[#1a5338] text-white shadow-xs"
+                : "text-stone-700 hover:bg-white/60"
             }`}
           >
-            <Pentagon className="h-4 w-4" />
+            <Pentagon className="h-3.5 w-3.5" />
             <span>{dict.register.modeBoundary}</span>
           </button>
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-xs text-stone-600">
-        <span>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#faf8f3] px-3 py-1.5 text-[11px] text-stone-600">
+        <span className="font-semibold">
           {mode === "pin"
             ? dict.register.dropPin
             : polyPoints.length < 3
-            ? `${dict.register.drawBoundary} (${polyPoints.length}/3+)`
-            : dict.register.drawBoundary}
+              ? `${dict.register.drawBoundary} (${polyPoints.length}/3+)`
+              : dict.register.drawBoundary}
         </span>
-        {gpsStatus && <span className="font-mono text-[11px]">{gpsStatus}</span>}
+        {gpsStatus && <span className="font-mono text-[10px] text-emerald-900">{gpsStatus}</span>}
       </div>
 
       <div
         ref={containerRef}
         data-testid="plot-map"
-        className="h-56 w-full overflow-hidden rounded-2xl border border-stone-300 bg-stone-100"
+        className="h-60 w-full overflow-hidden rounded-2xl border border-[#d6d0c2] bg-stone-100 shadow-inner"
       />
 
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span data-testid="map-geometry-summary" className="font-semibold text-emerald-900">
-          {summaryText}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span
+          data-testid="map-geometry-summary"
+          className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 font-bold text-[#123826] tabular-nums"
+        >
+          <MapPin className="h-3 w-3 text-emerald-700" />
+          <span>{summaryText}</span>
         </span>
         {mode === "polygon" && polyPoints.length > 0 && !polygonDone && polyPoints.length < 3 && (
-          <span className="text-amber-700 font-semibold">{dict.register.boundaryNeedMore}</span>
+          <span className="text-[11px] font-bold text-amber-800">
+            {dict.register.boundaryNeedMore}
+          </span>
         )}
       </div>
 
       {mode === "polygon" && polyPoints.length > 0 && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={handleUndoCorner}
               data-testid="map-undo-btn"
-              className="flex min-h-[44px] items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 text-xs font-bold text-stone-700"
+              className="flex min-h-[40px] items-center gap-1 rounded-xl border border-[#d6d0c2] bg-white px-3 text-xs font-bold text-stone-700 hover:bg-stone-50"
             >
-              <Undo2 className="h-4 w-4" />
+              <Undo2 className="h-3.5 w-3.5" />
               <span>{dict.register.undoCorner}</span>
             </button>
             <button
               type="button"
               onClick={handleClear}
               data-testid="map-clear-btn"
-              className="flex min-h-[44px] items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 text-xs font-bold text-stone-700"
+              className="flex min-h-[40px] items-center gap-1 rounded-xl border border-[#d6d0c2] bg-white px-3 text-xs font-bold text-stone-700 hover:bg-stone-50"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-3.5 w-3.5" />
               <span>{dict.register.clearMap}</span>
             </button>
           </div>
@@ -279,9 +285,9 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
               type="button"
               onClick={() => setPolygonDone(true)}
               data-testid="map-finish-polygon-btn"
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white"
+              className="flex min-h-[40px] items-center gap-1 rounded-xl bg-[#1a5338] px-3.5 text-xs font-extrabold text-white shadow-xs hover:bg-[#123826]"
             >
-              <Check className="h-4 w-4" />
+              <Check className="h-3.5 w-3.5 text-lime-300" />
               <span>{dict.register.finishPolygon}</span>
             </button>
           )}

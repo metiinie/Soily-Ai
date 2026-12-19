@@ -165,23 +165,25 @@ export default function HarvestPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <Link
           href={`/plots/${id}`}
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-stone-300 bg-white"
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#e5dfd0] bg-white text-stone-700 shadow-2xs transition hover:bg-stone-50"
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
-        <div>
-          <h1 className="text-lg font-extrabold text-stone-900">{dict.harvest.title}</h1>
-          <p className="text-xs text-stone-600">{plot?.name || ""}</p>
+        <div className="min-w-0">
+          <h1 className="text-lg font-extrabold tracking-tight text-stone-900">
+            {dict.harvest.title}
+          </h1>
+          <p className="truncate text-xs font-semibold text-[#1a5338]">{plot?.name || ""}</p>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-stone-200 bg-white p-3.5">
+      <form onSubmit={handleSubmit} className="space-y-3.5">
+        <div className="soily-card grid grid-cols-2 gap-2.5 p-4">
           <div>
-            <label className="mb-1 block text-xs font-bold text-stone-700">
+            <label className="mb-1.5 block text-xs font-bold text-stone-700">
               {dict.harvest.qCrop}
             </label>
             <input
@@ -190,17 +192,17 @@ export default function HarvestPage() {
               value={crop}
               onChange={(e) => setCrop(e.target.value)}
               data-testid="harvest-crop-input"
-              className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-stone-50 px-3 text-sm"
+              className="soily-input w-full min-h-[44px] px-3 text-sm font-semibold"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-bold text-stone-700">
+            <label className="mb-1.5 block text-xs font-bold text-stone-700">
               {dict.harvest.qSeason}
             </label>
             <select
               value={season}
               onChange={(e) => setSeason(e.target.value as Season)}
-              className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-stone-50 px-3 text-sm"
+              className="soily-input w-full min-h-[44px] px-3 text-sm font-semibold"
             >
               <option value="Meher">{dict.plan.seasonMeher}</option>
               <option value="Belg">{dict.plan.seasonBelg}</option>
@@ -238,8 +240,8 @@ export default function HarvestPage() {
           testId="harvest-price-input"
         />
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-3.5">
-          <label className="mb-1 block text-xs font-bold text-stone-700">
+        <div className="soily-card p-4">
+          <label className="mb-1.5 block text-xs font-bold text-stone-700">
             {dict.harvest.qEstimate}
           </label>
           <input
@@ -249,7 +251,7 @@ export default function HarvestPage() {
             onChange={(e) => setEstYieldQ(e.target.value)}
             placeholder="Optional"
             data-testid="harvest-est-input"
-            className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-stone-50 px-3 text-base"
+            className="soily-input w-full min-h-[44px] px-3 text-base font-bold tabular-nums"
           />
         </div>
 
@@ -262,9 +264,9 @@ export default function HarvestPage() {
         {savedBanner && (
           <p
             data-testid="harvest-saved-banner"
-            className="flex items-center gap-2 rounded-xl bg-emerald-100 p-3 text-xs font-bold text-emerald-900"
+            className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-extrabold text-emerald-950"
           >
-            <CheckCircle2 className="h-4 w-4" />
+            <CheckCircle2 className="h-4.5 w-4.5 text-emerald-700" />
             <span>{dict.harvest.saved}</span>
           </p>
         )}
@@ -272,7 +274,7 @@ export default function HarvestPage() {
         {savedOffline && (
           <p
             data-testid="harvest-offline-saved"
-            className="flex items-center gap-2 rounded-xl bg-amber-100 border border-amber-300 p-3 text-xs font-bold text-amber-950"
+            className="flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-bold text-amber-950"
           >
             <CloudOff className="h-4 w-4 shrink-0" />
             <span>{dict.app.savedOfflineBanner}</span>
@@ -283,9 +285,9 @@ export default function HarvestPage() {
           type="submit"
           disabled={saving}
           data-testid="save-harvest-btn"
-          className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-800 px-4 text-base font-extrabold text-white shadow-md"
+          className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#123826] to-[#1e6041] px-4 text-sm font-extrabold text-white shadow-md transition hover:brightness-105 active:scale-[0.99]"
         >
-          <Wheat className="h-5 w-5" />
+          <Wheat className="h-4.5 w-4.5 text-lime-300" />
           <span>{saving ? dict.app.loading : dict.harvest.saveHarvest}</span>
         </button>
       </form>
@@ -294,36 +296,44 @@ export default function HarvestPage() {
       {harvestSummary && harvestSummary.record_count > 0 && (
         <section
           data-testid="harvest-analytics-card"
-          className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 space-y-2.5"
+          className="soily-card border-amber-200/80 bg-gradient-to-b from-amber-50/80 to-white p-4 space-y-3"
         >
           <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-950">
-            <BarChart3 className="h-4 w-4 text-amber-800" />
+            <BarChart3 className="h-4 w-4 text-amber-700" />
             <span>{dict.harvest.analyticsTitle}</span>
           </h2>
           <div className="grid grid-cols-3 gap-2 text-xs">
-            <div className="rounded-xl bg-white p-2.5 border border-amber-200/80">
-              <p className="text-[11px] text-stone-600">{dict.harvest.seasonsRecorded}</p>
-              <p className="font-extrabold text-stone-900">{harvestSummary.record_count}</p>
+            <div className="rounded-xl border border-amber-200/80 bg-white p-2.5">
+              <p className="text-[10px] font-bold text-stone-500">
+                {dict.harvest.seasonsRecorded}
+              </p>
+              <p className="mt-0.5 text-sm font-extrabold text-stone-900 tabular-nums">
+                {harvestSummary.record_count}
+              </p>
             </div>
-            <div className="rounded-xl bg-white p-2.5 border border-amber-200/80">
-              <p className="text-[11px] text-stone-600">{dict.harvest.avgYieldPerHa}</p>
-              <p className="font-extrabold text-emerald-900">
+            <div className="rounded-xl border border-amber-200/80 bg-white p-2.5">
+              <p className="text-[10px] font-bold text-stone-500">
+                {dict.harvest.avgYieldPerHa}
+              </p>
+              <p className="mt-0.5 text-sm font-extrabold text-[#123826] tabular-nums">
                 {harvestSummary.averages.avg_yield_q_per_ha ?? 0} q/ha
               </p>
             </div>
-            <div className="rounded-xl bg-white p-2.5 border border-amber-200/80">
-              <p className="text-[11px] text-stone-600">{dict.harvest.totalNet}</p>
-              <p className="font-extrabold text-stone-900">
+            <div className="rounded-xl border border-amber-200/80 bg-white p-2.5">
+              <p className="text-[10px] font-bold text-stone-500">{dict.harvest.totalNet}</p>
+              <p className="mt-0.5 text-sm font-extrabold text-stone-900 tabular-nums">
                 {harvestSummary.totals.total_net_etb.toLocaleString()} ETB
               </p>
             </div>
           </div>
-          <p className="text-[11px] text-amber-950/80">{dict.harvest.analyticsOnlyNote}</p>
+          <p className="text-[11px] font-medium text-amber-950/80">
+            {dict.harvest.analyticsOnlyNote}
+          </p>
           {plot?.farmer_id && (
             <Link
               href={`/farmers/${plot.farmer_id}`}
               data-testid="goto-farmer-report"
-              className="inline-block text-xs font-bold text-emerald-900 underline"
+              className="inline-block text-xs font-extrabold text-[#1a5338] underline"
             >
               {dict.orgs.farmerReportLink}
             </Link>
@@ -336,19 +346,19 @@ export default function HarvestPage() {
       {/* Plot History Timeline */}
       <section
         data-testid="harvest-history-timeline"
-        className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3"
+        className="soily-card p-4 space-y-3"
       >
         <h2 className="flex items-center gap-2 text-base font-extrabold text-stone-900">
-          <History className="h-5 w-5 text-emerald-700" />
+          <History className="h-4.5 w-4.5 text-emerald-700" />
           <span>{dict.harvest.historyTitle}</span>
         </h2>
 
         {plan && (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs">
-            <span className="font-bold text-emerald-900">
+            <span className="font-extrabold text-[#123826]">
               {plan.season} {plan.year} Plan:
             </span>{" "}
-            <span className="font-semibold text-stone-800">{plan.crop}</span>
+            <span className="font-bold text-stone-800">{plan.crop}</span>
           </div>
         )}
 
@@ -369,7 +379,7 @@ export default function HarvestPage() {
                       {dict.harvest.pendingSyncBadge}
                     </span>
                   </div>
-                  <p className="text-stone-700">{d.payload.yield_quintal} q</p>
+                  <p className="text-stone-700 tabular-nums">{d.payload.yield_quintal} q</p>
                 </div>
               ) : null
             )}
@@ -379,7 +389,7 @@ export default function HarvestPage() {
         {harvests.length === 0 && pendingDrafts.length === 0 ? (
           <p className="text-xs text-stone-500">{dict.harvest.noHistory}</p>
         ) : (
-          <div className="space-y-2.5 border-l-2 border-emerald-300 pl-3">
+          <div className="space-y-2.5 border-l-2 border-emerald-400 pl-3.5">
             {harvests.map((h) => {
               const revenue = Math.round(h.yield_quintal * h.price_etb_per_quintal);
               const net = Math.round(revenue - h.total_cost_etb);
@@ -387,23 +397,25 @@ export default function HarvestPage() {
                 <div
                   key={h.id}
                   data-testid={`harvest-item-${h.id}`}
-                  className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs space-y-1"
+                  className="soily-card-subtle p-3 text-xs space-y-1"
                 >
                   <div className="flex items-center justify-between font-extrabold text-stone-900">
                     <span>
                       {h.season} {h.year} · {h.crop}
                     </span>
-                    <span className="text-emerald-800">{h.yield_quintal} q</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[#123826] tabular-nums">
+                      {h.yield_quintal} q
+                    </span>
                   </div>
                   {h.estimated_yield_quintal !== null && (
-                    <p className="text-stone-600">
+                    <p className="text-stone-600 tabular-nums">
                       <span className="font-semibold">{dict.harvest.actualVsEst}:</span>{" "}
                       {h.yield_quintal} q vs {h.estimated_yield_quintal} q
                     </p>
                   )}
-                  <p className="text-stone-700">
+                  <p className="text-stone-700 tabular-nums">
                     {dict.harvest.grossRevenue}: {revenue.toLocaleString()} ETB ·{" "}
-                    <span className={net >= 0 ? "font-bold text-emerald-800" : "font-bold text-rose-700"}>
+                    <span className={net >= 0 ? "font-extrabold text-emerald-800" : "font-extrabold text-rose-700"}>
                       {dict.harvest.netReturn}: {net.toLocaleString()} ETB
                     </span>
                   </p>

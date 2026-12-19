@@ -147,11 +147,11 @@ export default function ConsentCenterPage() {
   };
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <Link
           href="/"
-          className="inline-flex min-h-[44px] items-center gap-1 text-sm font-bold text-emerald-900"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-extrabold text-[#123826]"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{dict.app.back}</span>
@@ -160,7 +160,7 @@ export default function ConsentCenterPage() {
           <a
             href={`/api/farmers/${farmerId}/production-record.pdf`}
             data-testid="direct-signed-pdf-link"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-700 bg-white px-3 text-xs font-bold text-emerald-900"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-700 bg-white px-3 text-xs font-extrabold text-[#123826] shadow-2xs"
           >
             <Download className="h-3.5 w-3.5" />
             <span>{dict.sharing.downloadSignedPdf}</span>
@@ -168,14 +168,16 @@ export default function ConsentCenterPage() {
         )}
       </div>
 
-      <section className="rounded-2xl border border-emerald-200 bg-white p-4 space-y-3 shadow-xs">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-emerald-700" />
-          <h1 className="text-lg font-extrabold text-stone-900">
+      <section className="soily-card border-emerald-200/80 p-4 space-y-3.5">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-[#123826]">
+            <ShieldCheck className="h-4.5 w-4.5" />
+          </span>
+          <h1 className="text-lg font-extrabold tracking-tight text-stone-900">
             {dict.sharing.consentCenterTitle}
           </h1>
         </div>
-        <p className="rounded-xl bg-emerald-50 p-3 text-xs font-medium text-emerald-950">
+        <p className="rounded-xl bg-emerald-50/80 border border-emerald-200/80 p-3 text-xs font-semibold text-[#123826] leading-relaxed">
           {dict.sharing.consentCenterDesc}
         </p>
 
@@ -188,7 +190,7 @@ export default function ConsentCenterPage() {
               value={farmerId}
               onChange={(e) => setFarmerId(e.target.value)}
               data-testid="grant-farmer-select"
-              className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-stone-50 px-3 text-sm"
+              className="soily-input w-full min-h-[44px] px-3 text-sm font-medium"
             >
               {farmers.map((f) => (
                 <option key={f.id} value={f.id}>
@@ -209,7 +211,7 @@ export default function ConsentCenterPage() {
                 value={partnerName}
                 onChange={(e) => setPartnerName(e.target.value)}
                 data-testid="grant-partner-name"
-                className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-stone-50 px-3 text-sm"
+                className="soily-input w-full min-h-[44px] px-3 text-sm"
               />
             </div>
             <div>
@@ -222,7 +224,7 @@ export default function ConsentCenterPage() {
                 value={partnerEmail}
                 onChange={(e) => setPartnerEmail(e.target.value)}
                 data-testid="grant-partner-email"
-                className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-stone-50 px-3 text-sm"
+                className="soily-input w-full min-h-[44px] px-3 text-sm"
               />
             </div>
           </div>
@@ -235,7 +237,7 @@ export default function ConsentCenterPage() {
               <select
                 value={partnerKind}
                 onChange={(e) => setPartnerKind(e.target.value as PartnerKind)}
-                className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-stone-50 px-2.5 text-sm"
+                className="soily-input w-full min-h-[44px] px-2.5 text-sm font-medium"
               >
                 <option value="lender">{dict.sharing.kindLender}</option>
                 <option value="insurer">{dict.sharing.kindInsurer}</option>
@@ -251,7 +253,7 @@ export default function ConsentCenterPage() {
                 value={durationDays}
                 onChange={(e) => setDurationDays(Number(e.target.value))}
                 data-testid="grant-duration-select"
-                className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-stone-50 px-2.5 text-sm"
+                className="soily-input w-full min-h-[44px] px-2.5 text-sm font-medium"
               >
                 <option value={7}>{dict.sharing.days7}</option>
                 <option value={30}>{dict.sharing.days30}</option>
@@ -266,30 +268,32 @@ export default function ConsentCenterPage() {
               {ALL_SCOPES.map((s) => (
                 <label
                   key={s}
-                  className="flex min-h-[40px] items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 cursor-pointer"
+                  className="soily-card-subtle flex min-h-[42px] items-center gap-2.5 px-3 cursor-pointer"
                 >
                   <input
                     type="checkbox"
                     checked={scopes.includes(s)}
                     onChange={() => toggleScope(s)}
                     data-testid={`scope-${s}`}
+                    className="h-4 w-4 accent-[#1a5338]"
                   />
-                  <span className="font-semibold text-stone-800">{scopeLabel(s)}</span>
+                  <span className="font-bold text-stone-800">{scopeLabel(s)}</span>
                 </label>
               ))}
             </div>
           </div>
 
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2">
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/90 p-3.5 space-y-2">
             <p className="text-xs leading-relaxed text-amber-950">
               {dict.sharing.consentDeclaration}
             </p>
-            <label className="flex items-center gap-2 font-bold text-amber-950 cursor-pointer">
+            <label className="flex items-center gap-2.5 font-extrabold text-amber-950 cursor-pointer">
               <input
                 type="checkbox"
                 checked={confirmed}
                 onChange={(e) => setConfirmed(e.target.checked)}
                 data-testid="grant-confirm-checkbox"
+                className="h-4.5 w-4.5 accent-[#1a5338]"
               />
               <span>{dict.sharing.confirmConsentCheck}</span>
             </label>
@@ -301,14 +305,14 @@ export default function ConsentCenterPage() {
             type="submit"
             disabled={submitting || loading}
             data-testid="grant-submit-btn"
-            className="min-h-[48px] w-full rounded-xl bg-emerald-800 px-4 text-sm font-extrabold text-white disabled:opacity-60"
+            className="min-h-[48px] w-full rounded-xl bg-[#1a5338] px-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#123826] disabled:opacity-60"
           >
             {submitting ? dict.app.loading : dict.sharing.grantBtn}
           </button>
         </form>
       </section>
 
-      <section className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3 shadow-xs">
+      <section className="soily-card p-4 space-y-3">
         <h2 className="text-base font-extrabold text-stone-900">
           {dict.sharing.activeGrantsTitle}
         </h2>
@@ -332,19 +336,19 @@ export default function ConsentCenterPage() {
                 <div
                   key={g.id}
                   data-testid={`grant-card-${g.id}`}
-                  className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs space-y-2"
+                  className="soily-card-subtle p-3.5 text-xs space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="font-extrabold text-stone-900">
                         {g.partner_name} ({g.partner_email})
                       </p>
-                      <p className="text-[11px] text-stone-600">
+                      <p className="text-[11px] text-stone-600 tabular-nums">
                         {g.farmer_name || g.farmer_id} · {g.consent_language.toUpperCase()} ·
                         Expires {g.expires_at.slice(0, 10)}
                       </p>
                     </div>
-                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${statusClass}`}>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${statusClass}`}>
                       {statusLabel}
                     </span>
                   </div>
@@ -358,14 +362,14 @@ export default function ConsentCenterPage() {
                           <Link
                             href={`/share/${encodeURIComponent(g.share_token)}`}
                             data-testid={`share-link-${g.id}`}
-                            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 font-bold text-stone-800"
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#d6d0c2] bg-white px-2.5 font-bold text-stone-800"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
                             <span>{dict.sharing.openShareLink}</span>
                           </Link>
                           <a
                             href={`/api/share/${encodeURIComponent(g.share_token)}/pdf`}
-                            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 font-bold text-stone-800"
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#d6d0c2] bg-white px-2.5 font-bold text-stone-800"
                           >
                             <Download className="h-3.5 w-3.5" />
                             <span>{dict.sharing.downloadSignedPdf}</span>
@@ -377,7 +381,7 @@ export default function ConsentCenterPage() {
                         disabled={revokingId === g.id}
                         onClick={() => void handleRevoke(g.id)}
                         data-testid={`revoke-grant-${g.id}`}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-rose-700 px-3 font-bold text-white"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-rose-700 px-3 font-bold text-white"
                       >
                         <XCircle className="h-3.5 w-3.5" />
                         <span>{dict.sharing.revokeBtn}</span>
@@ -391,10 +395,7 @@ export default function ConsentCenterPage() {
         )}
       </section>
 
-      <section
-        data-testid="consent-audit-log-card"
-        className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2.5 shadow-xs"
-      >
+      <section data-testid="consent-audit-log-card" className="soily-card p-4 space-y-2.5">
         <div className="flex items-center gap-2">
           <Lock className="h-4 w-4 text-emerald-700" />
           <h2 className="text-base font-extrabold text-stone-900">
@@ -406,10 +407,7 @@ export default function ConsentCenterPage() {
         ) : (
           <div className="space-y-1.5">
             {auditLogs.map((log) => (
-              <div
-                key={log.id}
-                className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs"
-              >
+              <div key={log.id} className="soily-card-subtle px-3 py-2 text-xs">
                 <div className="flex items-center justify-between gap-2 font-bold text-stone-900">
                   <span className="uppercase">{log.action}</span>
                   <span className="text-[11px] font-normal text-stone-500">

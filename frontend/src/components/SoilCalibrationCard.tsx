@@ -65,27 +65,29 @@ export function SoilCalibrationCard(props: {
   return (
     <section
       data-testid="soil-calibration-card"
-      className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3 shadow-xs"
+      className="soily-card p-4 space-y-3"
     >
       <div className="flex items-center gap-2">
-        <FlaskConical className="h-4 w-4 text-emerald-800" />
+        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-100 text-[#123826]">
+          <FlaskConical className="h-4 w-4" />
+        </span>
         <h2 className="text-base font-extrabold text-stone-900">
           {dict.learning.calibrationTitle}
         </h2>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-2.5 text-xs">
-        <div className="flex gap-2">
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#f2efe5] p-1">
           {(["lab", "test_strip"] as const).map((kind) => (
             <button
               key={kind}
               type="button"
               onClick={() => setSourceType(kind)}
               data-testid={`calibration-source-${kind}`}
-              className={`min-h-[40px] flex-1 rounded-xl border px-3 font-bold ${
+              className={`min-h-[38px] rounded-lg px-3 font-extrabold transition ${
                 sourceType === kind
-                  ? "border-emerald-700 bg-emerald-700 text-white"
-                  : "border-stone-300 bg-stone-50 text-stone-800"
+                  ? "bg-[#1a5338] text-white shadow-xs"
+                  : "text-stone-700 hover:bg-white/60"
               }`}
             >
               {kind === "lab" ? dict.learning.sourceLab : dict.learning.sourceStrip}
@@ -103,7 +105,7 @@ export function SoilCalibrationCard(props: {
             onChange={(e) => setPh(e.target.value)}
             placeholder="pH (e.g. 6.1)"
             data-testid="cal-ph-input"
-            className="min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5"
+            className="soily-input min-h-[42px] px-3 tabular-nums"
           />
           <input
             type="number"
@@ -113,7 +115,7 @@ export function SoilCalibrationCard(props: {
             onChange={(e) => setOc(e.target.value)}
             placeholder="OC g/kg (e.g. 22.5)"
             data-testid="cal-oc-input"
-            className="min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5"
+            className="soily-input min-h-[42px] px-3 tabular-nums"
           />
           <input
             type="number"
@@ -123,7 +125,7 @@ export function SoilCalibrationCard(props: {
             onChange={(e) => setNitrogen(e.target.value)}
             placeholder="N g/kg (optional)"
             data-testid="cal-n-input"
-            className="min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5"
+            className="soily-input min-h-[42px] px-3 tabular-nums"
           />
           <input
             type="number"
@@ -133,7 +135,7 @@ export function SoilCalibrationCard(props: {
             onChange={(e) => setPhosphorus(e.target.value)}
             placeholder="P mg/kg (optional)"
             data-testid="cal-p-input"
-            className="min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5"
+            className="soily-input min-h-[42px] px-3 tabular-nums"
           />
         </div>
 
@@ -142,7 +144,7 @@ export function SoilCalibrationCard(props: {
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Lab / strip sample notes"
-          className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-stone-50 px-2.5"
+          className="soily-input w-full min-h-[42px] px-3"
         />
 
         {error && <p className="text-xs font-semibold text-rose-700">{error}</p>}
@@ -151,7 +153,7 @@ export function SoilCalibrationCard(props: {
           type="submit"
           disabled={saving}
           data-testid="cal-submit-btn"
-          className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-3 font-extrabold text-white"
+          className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#1a5338] px-3 font-extrabold text-white transition hover:bg-[#123826]"
         >
           {savedOk && <Check className="h-4 w-4 text-lime-300" />}
           <span>{saving ? dict.app.loading : dict.learning.calibrationSubmit}</span>
@@ -163,13 +165,13 @@ export function SoilCalibrationCard(props: {
           {calibrations.map((c) => (
             <div
               key={c.id}
-              className="rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs space-y-1"
+              className="soily-card-subtle p-3 text-xs space-y-1.5"
             >
-              <div className="flex items-center justify-between font-bold text-stone-800">
+              <div className="flex items-center justify-between font-extrabold text-stone-900">
                 <span>
                   {c.source_type === "lab" ? dict.learning.sourceLab : dict.learning.sourceStrip}
                 </span>
-                <span className="text-[11px] font-normal text-stone-500">
+                <span className="text-[11px] font-medium text-stone-500 tabular-nums">
                   {c.measured_at.slice(0, 10)}
                 </span>
               </div>
@@ -177,7 +179,7 @@ export function SoilCalibrationCard(props: {
                 {Object.entries(c.comparison_deltas).map(([prop, d]) => (
                   <span
                     key={prop}
-                    className="rounded-lg bg-white border border-stone-200 px-2 py-0.5 text-[11px]"
+                    className="rounded-lg bg-white border border-[#e5dfd0] px-2 py-0.5 text-[11px] tabular-nums"
                   >
                     <strong>{prop}</strong>: {d.measured}
                     {d.provider_estimate !== null
@@ -192,24 +194,24 @@ export function SoilCalibrationCard(props: {
       )}
 
       {initialPredictions.length > 0 && (
-        <div className="space-y-1.5 pt-2 border-t border-stone-200" data-testid="prediction-log-list">
-          <h3 className="text-xs font-extrabold uppercase tracking-wide text-stone-600">
+        <div className="space-y-1.5 pt-2.5 border-t border-[#e5dfd0]" data-testid="prediction-log-list">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-stone-500">
             {dict.learning.predictionLogTitle}
           </h3>
           {initialPredictions.slice(0, 5).map((p) => (
             <div
               key={p.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-2.5 py-2 text-xs"
+              className="soily-card-subtle flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
             >
               <div>
                 <p className="font-bold text-stone-900">
                   {p.year} {p.season} · {p.crop}
                 </p>
-                <p className="text-[11px] text-stone-600">
+                <p className="text-[11px] text-stone-600 tabular-nums">
                   Est: {p.yield_range_q[0]}–{p.yield_range_q[1]} q · Actual:{" "}
                   {p.actual_yield_q !== null ? `${p.actual_yield_q} q` : dict.orgs.missing}
                 </p>
-                <p className="text-[10px] font-mono text-stone-500">
+                <p className="text-[10px] font-mono text-stone-400">
                   {p.model_version} · {p.estimated_at.slice(0, 10)}
                 </p>
               </div>

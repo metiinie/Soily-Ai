@@ -13,6 +13,8 @@ import {
   AlertCircle,
   CloudUpload,
   RefreshCw,
+  Sprout,
+  Layers,
 } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { listOfflineDrafts, type OfflineDraft } from "@/lib/offline-sync";
@@ -76,6 +78,10 @@ export default function HomePage() {
     );
   });
 
+  const totalAreaHa =
+    Math.round(plots.reduce((acc, p) => acc + Number(p.area_ha || 0), 0) * 100) / 100;
+  const needsVisitCount = plots.filter((p) => p.needs_visit).length;
+
   const handleSync = async () => {
     await syncNow();
     setDrafts(listOfflineDrafts());
@@ -84,31 +90,74 @@ export default function HomePage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-extrabold text-stone-900">{greeting}</h1>
-        <span className="rounded-full bg-stone-200 px-2.5 py-1 text-xs font-bold text-stone-700">
-          {filteredPlots.length}
-        </span>
-      </div>
+      {/* Overview Header Card */}
+      <div className="soily-card overflow-hidden">
+        <div className="bg-gradient-to-br from-[#123826] via-[#1a5338] to-[#236946] px-4 py-4 text-white">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-lime-200/90">
+                {user?.email || dict.app.name}
+              </p>
+              <h1 className="mt-0.5 text-xl font-extrabold tracking-tight">{greeting}</h1>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-xs font-extrabold text-white ring-1 ring-white/20 tabular-nums">
+              <Layers className="h-3.5 w-3.5 text-lime-300" />
+              <span>{filteredPlots.length}</span>
+            </span>
+          </div>
 
-      <Link
-        href="/plots/new"
-        data-testid="register-plot-cta"
-        className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-800 px-4 py-3.5 text-base font-extrabold text-white shadow-md active:scale-[0.99]"
-      >
-        <Plus className="h-6 w-6" />
-        <span>{dict.home.registerPlot}</span>
-      </Link>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl bg-black/20 px-2 py-2 ring-1 ring-white/10">
+              <p className="text-[10px] font-medium text-emerald-100/80">Plots</p>
+              <p className="text-sm font-extrabold tabular-nums">{plots.length}</p>
+            </div>
+            <div className="rounded-xl bg-black/20 px-2 py-2 ring-1 ring-white/10">
+              <p className="text-[10px] font-medium text-emerald-100/80">Total Area</p>
+              <p className="text-sm font-extrabold tabular-nums">
+                {totalAreaHa} {dict.home.areaUnit}
+              </p>
+            </div>
+            <div className="rounded-xl bg-black/20 px-2 py-2 ring-1 ring-white/10">
+              <p className="text-[10px] font-medium text-emerald-100/80">
+                {dict.home.needsVisitBadge}
+              </p>
+              <p
+                className={`text-sm font-extrabold tabular-nums ${
+                  needsVisitCount > 0 ? "text-amber-300" : "text-lime-300"
+                }`}
+              >
+                {needsVisitCount}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-3 bg-white">
+          <Link
+            href="/plots/new"
+            data-testid="register-plot-cta"
+            className="flex min-h-[52px] w-full items-center justify-between rounded-2xl bg-gradient-to-r from-[#1a5338] to-[#236b48] px-4 py-3 text-sm font-extrabold text-white shadow-sm transition hover:brightness-105 active:scale-[0.99]"
+          >
+            <span className="flex items-center gap-2.5">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-lime-300 text-[#123826]">
+                <Plus className="h-4.5 w-4.5" strokeWidth={2.75} />
+              </span>
+              <span>{dict.home.registerPlot}</span>
+            </span>
+            <ArrowRight className="h-4.5 w-4.5 text-lime-200" />
+          </Link>
+        </div>
+      </div>
 
       {/* Pending Offline Drafts */}
       {drafts.length > 0 && (
         <section
           data-testid="pending-drafts-card"
-          className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 space-y-2"
+          className="rounded-2xl border border-amber-300 bg-amber-50/95 p-3.5 shadow-xs space-y-2.5"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
-              <CloudUpload className="h-4 w-4 text-amber-800" />
+              <CloudUpload className="h-4 w-4 text-amber-700" />
               <span>
                 {dict.home.pendingDraftsTitle} ({drafts.length})
               </span>
@@ -119,7 +168,7 @@ export default function HomePage() {
                 onClick={() => void handleSync()}
                 disabled={syncingDrafts}
                 data-testid="home-sync-now-btn"
-                className="flex min-h-[36px] items-center gap-1 rounded-lg bg-amber-900 px-2.5 text-xs font-bold text-white"
+                className="flex min-h-[34px] items-center gap-1 rounded-xl bg-amber-900 px-3 text-xs font-bold text-white transition hover:bg-amber-950"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${syncingDrafts ? "animate-spin" : ""}`} />
                 <span>{syncingDrafts ? dict.app.syncing : dict.app.syncNow}</span>
@@ -146,55 +195,70 @@ export default function HomePage() {
 
       {/* Search & Needs Visit Filter */}
       {plots.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-stone-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-stone-400" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={dict.home.searchPlaceholder}
               data-testid="plot-search-input"
-              className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-white pl-9 pr-3 text-sm"
+              className="soily-input w-full min-h-[44px] bg-white pl-10 pr-3.5 text-sm shadow-2xs"
             />
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setNeedsVisitOnly(false)}
               data-testid="filter-all"
-              className={`min-h-[38px] rounded-full border px-3 text-xs font-bold ${
+              className={`min-h-[36px] rounded-full border px-3.5 text-xs font-extrabold transition ${
                 !needsVisitOnly
-                  ? "border-emerald-800 bg-emerald-800 text-white"
-                  : "border-stone-300 bg-white text-stone-700"
+                  ? "border-[#123826] bg-[#123826] text-white shadow-xs"
+                  : "border-[#e5dfd0] bg-white text-stone-700 hover:bg-stone-50"
               }`}
             >
-              {dict.home.filterAll}
+              {dict.home.filterAll} ({plots.length})
             </button>
             <button
               type="button"
               onClick={() => setNeedsVisitOnly(true)}
               data-testid="filter-needs-visit"
-              className={`min-h-[38px] rounded-full border px-3 text-xs font-bold ${
+              className={`min-h-[36px] rounded-full border px-3.5 text-xs font-extrabold transition ${
                 needsVisitOnly
-                  ? "border-rose-700 bg-rose-700 text-white"
-                  : "border-stone-300 bg-white text-stone-700"
+                  ? "border-rose-700 bg-rose-700 text-white shadow-xs"
+                  : "border-[#e5dfd0] bg-white text-stone-700 hover:bg-stone-50"
               }`}
             >
               {dict.home.filterNeedsVisit}
+              {needsVisitCount > 0 ? ` (${needsVisitCount})` : ""}
             </button>
           </div>
         </div>
       )}
 
+      {/* Plot List */}
       {loading ? (
-        <div className="rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">
-          {dict.app.loading}
+        <div className="space-y-3">
+          {[1, 2].map((i) => (
+            <div key={i} className="soily-card p-4 space-y-3 animate-pulse">
+              <div className="h-5 w-1/2 rounded-lg bg-stone-200" />
+              <div className="h-3.5 w-2/3 rounded-lg bg-stone-100" />
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                <div className="h-10 rounded-xl bg-stone-200" />
+                <div className="h-10 rounded-xl bg-stone-100" />
+                <div className="h-10 rounded-xl bg-stone-100" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : filteredPlots.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-6 text-center space-y-2">
-          <p className="font-bold text-stone-800">{dict.home.emptyTitle}</p>
-          <p className="text-sm text-stone-600">{dict.home.emptyBody}</p>
+        <div className="soily-card border-dashed p-8 text-center space-y-2.5">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+            <Sprout className="h-6 w-6" />
+          </div>
+          <p className="text-base font-extrabold text-stone-900">{dict.home.emptyTitle}</p>
+          <p className="text-xs leading-relaxed text-stone-600">{dict.home.emptyBody}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -202,60 +266,70 @@ export default function HomePage() {
             <div
               key={plot.id}
               data-testid={`plot-card-${plot.id}`}
-              className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs space-y-3"
+              className={`soily-card border-l-4 p-4 space-y-3 transition hover:shadow-md ${
+                plot.needs_visit ? "border-l-rose-600" : "border-l-[#1a5338]"
+              }`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h2 className="text-base font-extrabold text-stone-900">{plot.name}</h2>
+                    <h2 className="text-[15px] font-extrabold tracking-tight text-stone-900">
+                      {plot.name}
+                    </h2>
                     {plot.needs_visit && (
                       <span
                         data-testid={`needs-visit-badge-${plot.id}`}
-                        className="inline-flex items-center gap-1 rounded-full bg-rose-100 border border-rose-300 px-2 py-0.5 text-[10px] font-extrabold text-rose-900"
+                        className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-extrabold text-rose-800"
                       >
                         <AlertCircle className="h-3 w-3" />
                         <span>{dict.home.needsVisitBadge}</span>
                       </span>
                     )}
                   </div>
-                  <p className="flex items-center gap-1 text-xs text-stone-600 mt-0.5">
-                    <MapPin className="h-3.5 w-3.5 text-emerald-700" />
-                    <span>
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-stone-600">
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                    <span className="truncate">
                       {plot.farmer_name || ""}
                       {plot.village_or_woreda ? ` · ${plot.village_or_woreda}` : ""}
                     </span>
                   </p>
                 </div>
-                <span className="shrink-0 rounded-xl bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-extrabold text-emerald-900">
+
+                <span className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50/90 px-2.5 py-1 text-xs font-extrabold text-[#123826] tabular-nums">
                   {plot.area_ha} {dict.home.areaUnit}
                 </span>
               </div>
 
               {plot.last_crop && (
-                <p className="text-xs text-stone-600">
-                  <span className="font-semibold">{dict.home.lastCropLabel}:</span>{" "}
-                  {plot.last_crop}
-                </p>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#f6f4ec] px-2.5 py-1 text-[11px] font-semibold text-stone-700">
+                    <Sprout className="h-3 w-3 text-emerald-700" />
+                    <span>
+                      {dict.home.lastCropLabel}:{" "}
+                      <strong className="text-stone-900">{plot.last_crop}</strong>
+                    </span>
+                  </span>
+                </div>
               )}
 
-              <div className="grid grid-cols-3 gap-2 pt-1">
+              <div className="grid grid-cols-3 gap-2 pt-0.5">
                 <Link
                   href={`/plots/${plot.id}`}
-                  className="col-span-1 flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-emerald-700 px-2 text-xs font-bold text-white"
+                  className="flex min-h-[42px] items-center justify-center gap-1 rounded-xl bg-[#1a5338] px-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#123826] active:scale-[0.98]"
                 >
                   <span>{dict.home.openPlot}</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <ArrowRight className="h-3.5 w-3.5 text-lime-300" />
                 </Link>
                 <Link
                   href={`/plots/${plot.id}/explain`}
-                  className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-stone-300 bg-stone-50 px-2 text-xs font-bold text-stone-800"
+                  className="flex min-h-[42px] items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50/70 px-2 text-xs font-bold text-emerald-950 transition hover:bg-emerald-100/80 active:scale-[0.98]"
                 >
                   <MessageCircleQuestion className="h-3.5 w-3.5 text-emerald-700" />
                   <span>{dict.home.explainShort}</span>
                 </Link>
                 <Link
                   href={`/plots/${plot.id}/harvest`}
-                  className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-stone-300 bg-stone-50 px-2 text-xs font-bold text-stone-800"
+                  className="flex min-h-[42px] items-center justify-center gap-1 rounded-xl border border-amber-200 bg-amber-50/80 px-2 text-xs font-bold text-amber-950 transition hover:bg-amber-100/80 active:scale-[0.98]"
                 >
                   <Wheat className="h-3.5 w-3.5 text-amber-700" />
                   <span>{dict.home.harvestShort}</span>

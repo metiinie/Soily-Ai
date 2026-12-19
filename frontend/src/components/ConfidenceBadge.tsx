@@ -3,21 +3,32 @@
 import type { Confidence } from "@/lib/types";
 import { useApp } from "./AppContext";
 
-const STYLES: Record<Confidence, string> = {
-  low: "bg-rose-100 text-rose-900 border-rose-300",
-  medium: "bg-amber-100 text-amber-900 border-amber-300",
-  high: "bg-emerald-100 text-emerald-900 border-emerald-300",
+const STYLES: Record<Confidence, { pill: string; dot: string }> = {
+  low: {
+    pill: "bg-rose-50 text-rose-900 border-rose-200",
+    dot: "bg-rose-500",
+  },
+  medium: {
+    pill: "bg-amber-50 text-amber-950 border-amber-200",
+    dot: "bg-amber-500",
+  },
+  high: {
+    pill: "bg-emerald-50 text-emerald-900 border-emerald-200",
+    dot: "bg-emerald-600",
+  },
 };
 
 export function ConfidenceBadge({ confidence }: { confidence: Confidence }) {
   const { dict } = useApp();
   const label = dict.snapshot.confidence[confidence] || confidence;
+  const style = STYLES[confidence] || STYLES.low;
 
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STYLES[confidence]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${style.pill}`}
     >
-      {label}
+      <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} aria-hidden="true" />
+      <span>{label}</span>
     </span>
   );
 }

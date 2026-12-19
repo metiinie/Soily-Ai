@@ -58,7 +58,7 @@ export function AdviceFeedbackCard({
   return (
     <section
       data-testid={`feedback-card-${screen}`}
-      className="rounded-2xl border border-stone-200 bg-white p-3.5 space-y-2.5"
+      className="soily-card p-3.5 space-y-2.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-extrabold text-stone-800">{dict.feedback.wasHelpful}</span>
@@ -71,10 +71,10 @@ export function AdviceFeedbackCard({
               void sendFeedback(true, null);
             }}
             data-testid={`feedback-yes-${screen}`}
-            className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
+            className={`flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition ${
               helpful === true
-                ? "border-emerald-700 bg-emerald-700 text-white"
-                : "border-stone-300 bg-stone-50 text-stone-800"
+                ? "border-[#1a5338] bg-[#1a5338] text-white"
+                : "border-[#d6d0c2] bg-[#faf8f3] text-stone-800 hover:bg-stone-100"
             }`}
           >
             <ThumbsUp className="h-3.5 w-3.5" />
@@ -88,10 +88,10 @@ export function AdviceFeedbackCard({
               void sendFeedback(false, null);
             }}
             data-testid={`feedback-no-${screen}`}
-            className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
+            className={`flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition ${
               helpful === false
                 ? "border-rose-700 bg-rose-700 text-white"
-                : "border-stone-300 bg-stone-50 text-stone-800"
+                : "border-[#d6d0c2] bg-[#faf8f3] text-stone-800 hover:bg-stone-100"
             }`}
           >
             <ThumbsDown className="h-3.5 w-3.5" />
@@ -105,7 +105,7 @@ export function AdviceFeedbackCard({
           type="button"
           onClick={() => setShowReport((v) => !v)}
           data-testid={`feedback-report-toggle-${screen}`}
-          className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-bold text-amber-900 underline"
+          className="inline-flex min-h-[34px] items-center gap-1.5 text-xs font-bold text-amber-900 underline"
         >
           <Flag className="h-3.5 w-3.5" />
           <span>{dict.feedback.reportProblem}</span>
@@ -130,14 +130,14 @@ export function AdviceFeedbackCard({
             onChange={(e) => setProblemText(e.target.value)}
             placeholder={dict.feedback.problemPlaceholder}
             data-testid={`feedback-problem-input-${screen}`}
-            className="w-full rounded-xl border border-stone-300 bg-stone-50 p-2.5 text-sm"
+            className="soily-input w-full p-2.5 text-sm"
           />
           <button
             type="button"
             disabled={saving || !problemText.trim()}
             onClick={() => void sendFeedback(helpful, problemText.trim())}
             data-testid={`feedback-problem-submit-${screen}`}
-            className="min-h-[44px] rounded-xl bg-stone-900 px-4 text-xs font-bold text-white disabled:opacity-50"
+            className="min-h-[42px] rounded-xl bg-stone-900 px-4 text-xs font-bold text-white disabled:opacity-50"
           >
             {dict.feedback.submit}
           </button>

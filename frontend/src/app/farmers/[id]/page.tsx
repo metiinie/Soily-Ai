@@ -42,15 +42,15 @@ export default function FarmerReportPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Link
             href="/"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-stone-300 bg-white"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#e5dfd0] bg-white text-stone-700 shadow-2xs"
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <div>
-            <h1 className="flex items-center gap-1.5 text-lg font-extrabold text-stone-900">
+            <h1 className="flex items-center gap-1.5 text-lg font-extrabold tracking-tight text-stone-900">
               <User className="h-4 w-4 text-emerald-700" />
               <span>{farmer?.name || dict.orgs.farmerReportLink}</span>
             </h1>
@@ -60,17 +60,17 @@ export default function FarmerReportPage() {
       </div>
 
       {loading ? (
-        <div className="rounded-2xl bg-white p-6 text-center text-sm text-stone-500">
+        <div className="soily-card p-6 text-center text-sm text-stone-500">
           {dict.app.loading}
         </div>
       ) : !farmer ? (
-        <div className="rounded-2xl bg-white p-6 text-center text-sm text-stone-600">
+        <div className="soily-card p-6 text-center text-sm text-stone-600">
           Farmer record not found or access denied.
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-white p-3.5 text-xs">
-            <span className="font-bold text-stone-800">
+          <div className="soily-card flex flex-wrap items-center justify-between gap-2 p-3.5 text-xs">
+            <span className="font-extrabold text-stone-800 tabular-nums">
               n = {plots.length} plots ·{" "}
               {Math.round(plots.reduce((a, p) => a + p.area_ha, 0) * 100) / 100} ha
             </span>
@@ -78,7 +78,7 @@ export default function FarmerReportPage() {
               <a
                 href={`/api/farmers/${id}/report.csv`}
                 data-testid="export-farmer-csv"
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-stone-300 bg-stone-50 px-2.5 font-bold text-stone-800"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#d6d0c2] bg-[#faf8f3] px-2.5 font-bold text-stone-800"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>{dict.orgs.exportCsv}</span>
@@ -86,7 +86,7 @@ export default function FarmerReportPage() {
               <a
                 href={`/api/farmers/${id}/report.pdf`}
                 data-testid="export-farmer-pdf"
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-emerald-800 px-2.5 font-bold text-white"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#1a5338] px-2.5 font-bold text-white"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>{dict.orgs.exportPdf}</span>
