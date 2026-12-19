@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:e2e": "playwright test",
+    "test:e2e": "node scripts/run-e2e.mjs",
     "i18n:export-csv": "node scripts/export-native-review-csv.mjs"
   },
   "dependencies": {

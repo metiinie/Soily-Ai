@@ -31,20 +31,20 @@ export function AppHeader() {
 
   return (
     <header className="sticky top-0 z-40 bg-emerald-900 text-white shadow-sm">
-      <div className="mx-auto flex max-w-lg items-center justify-between px-3 py-2.5">
-        <Link href="/" className="flex items-center gap-2 min-h-[44px]">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700">
-            <Sprout className="h-5 w-5 text-lime-300" aria-hidden="true" />
+      <div className="mx-auto flex max-w-lg flex-wrap items-center justify-between gap-2 px-3 py-2">
+        <Link href="/" className="flex items-center gap-2 min-h-[40px]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-700">
+            <Sprout className="h-4 w-4 text-lime-300" aria-hidden="true" />
           </span>
           <div className="leading-tight">
-            <span className="block text-base font-bold tracking-tight">{dict.app.name}</span>
+            <span className="block text-sm font-bold tracking-tight">{dict.app.name}</span>
             {config.zeroKeyMode && (
               <span className="block text-[10px] text-emerald-200">{dict.app.zeroKeyMode}</span>
             )}
           </div>
         </Link>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           <div className="flex rounded-lg bg-emerald-950/60 p-0.5" role="group" aria-label="Language">
             {SUPPORTED_LANGUAGES.map((opt) => (
               <button

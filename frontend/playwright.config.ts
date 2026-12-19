@@ -19,19 +19,23 @@ export default defineConfig({
       use: { ...devices["Pixel 5"], viewport: { width: 360, height: 800 } },
     },
   ],
-  webServer: [
-    {
-      command: "node ../backend/dist/server.js",
-      cwd: "../backend",
-      url: "http://127.0.0.1:4000/health",
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-    {
-      command: "node ./node_modules/next/dist/bin/next start -p 3000",
-      url: "http://127.0.0.1:3000/login",
-      reuseExistingServer: false,
-      timeout: 120_000,
-    },
-  ],
+  ...(process.env.E2E_MANAGED === "1"
+    ? {}
+    : {
+        webServer: [
+          {
+            command: "node ../backend/dist/server.js",
+            cwd: "../backend",
+            url: "http://127.0.0.1:4000/health",
+            reuseExistingServer: !process.env.CI,
+            timeout: 60_000,
+          },
+          {
+            command: "node ./node_modules/next/dist/bin/next start -p 3000",
+            url: "http://127.0.0.1:3000/login",
+            reuseExistingServer: !process.env.CI,
+            timeout: 120_000,
+          },
+        ],
+      }),
 });

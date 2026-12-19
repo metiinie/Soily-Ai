@@ -91,3 +91,14 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`[soily-backend] listening on http://127.0.0.1:${PORT}`);
 });
+
+function shutdown() {
+  if (typeof server.closeAllConnections === "function") {
+    server.closeAllConnections();
+  }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 300).unref();
+}
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

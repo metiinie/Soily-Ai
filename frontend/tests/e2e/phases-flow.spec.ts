@@ -9,7 +9,7 @@ test("Phases 2-7 E2E: Watch, Learning, Consent Center grant/revoke, Lender porta
   await page.waitForURL("/");
 
   // 2. Open first seeded plot -> check Soil Snapshot, Season Plan + Phase 5 Yield/Profit/Calibration + Phase 2 Watch
-  await page.locator('[data-testid^="plot-card-"]').first().click();
+  await page.getByRole("link", { name: "Open Plot" }).first().click();
   await page.waitForURL(/\/plots\/[^/]+$/);
 
   await expect(page.getByTestId("season-plan-card")).toBeVisible();
