@@ -177,18 +177,8 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
 
   return (
     <div className="space-y-2.5">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={handleUseGps}
-          data-testid="map-gps-btn"
-          className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50/90 px-3 py-2 text-xs font-extrabold text-emerald-950 transition hover:bg-emerald-100 active:scale-[0.99]"
-        >
-          <Crosshair className="h-4 w-4 text-emerald-700" />
-          <span>{dict.register.useGps}</span>
-        </button>
-
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#f2efe5] p-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-lg bg-[var(--bg-subtle)] p-0.5 text-[12px]">
           <button
             type="button"
             onClick={() => {
@@ -197,10 +187,10 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
               setPolygonDone(false);
             }}
             data-testid="map-mode-pin"
-            className={`flex min-h-[38px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-extrabold transition ${
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 font-medium transition ${
               mode === "pin"
-                ? "bg-[#1a5338] text-white shadow-xs"
-                : "text-stone-700 hover:bg-white/60"
+                ? "bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             <MapPin className="h-3.5 w-3.5" />
@@ -214,45 +204,55 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
               setPolygonDone(false);
             }}
             data-testid="map-mode-boundary"
-            className={`flex min-h-[38px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-extrabold transition ${
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 font-medium transition ${
               mode === "polygon"
-                ? "bg-[#1a5338] text-white shadow-xs"
-                : "text-stone-700 hover:bg-white/60"
+                ? "bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             <Pentagon className="h-3.5 w-3.5" />
             <span>{dict.register.modeBoundary}</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={handleUseGps}
+          data-testid="map-gps-btn"
+          className="btn-outline inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[12px]"
+        >
+          <Crosshair className="h-3.5 w-3.5 text-[var(--accent)]" />
+          <span>{dict.register.useGps}</span>
+        </button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#faf8f3] px-3 py-1.5 text-[11px] text-stone-600">
-        <span className="font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+        <span>
           {mode === "pin"
             ? dict.register.dropPin
             : polyPoints.length < 3
               ? `${dict.register.drawBoundary} (${polyPoints.length}/3+)`
               : dict.register.drawBoundary}
         </span>
-        {gpsStatus && <span className="font-mono text-[10px] text-emerald-900">{gpsStatus}</span>}
+        {gpsStatus && <span className="font-mono text-[10px] text-[var(--accent)]">{gpsStatus}</span>}
       </div>
 
       <div
         ref={containerRef}
         data-testid="plot-map"
-        className="h-60 w-full overflow-hidden rounded-2xl border border-[#d6d0c2] bg-stone-100 shadow-inner"
+        className="h-60 w-full overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)]"
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
         <span
           data-testid="map-geometry-summary"
-          className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 font-bold text-[#123826] tabular-nums"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] tabular-nums"
         >
-          <MapPin className="h-3 w-3 text-emerald-700" />
+          <MapPin className="h-3 w-3 text-[var(--accent)]" />
           <span>{summaryText}</span>
         </span>
         {mode === "polygon" && polyPoints.length > 0 && !polygonDone && polyPoints.length < 3 && (
-          <span className="text-[11px] font-bold text-amber-800">
+          <span className="text-[11px] font-medium text-[var(--warn)]">
             {dict.register.boundaryNeedMore}
           </span>
         )}
@@ -265,7 +265,7 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
               type="button"
               onClick={handleUndoCorner}
               data-testid="map-undo-btn"
-              className="flex min-h-[40px] items-center gap-1 rounded-xl border border-[#d6d0c2] bg-white px-3 text-xs font-bold text-stone-700 hover:bg-stone-50"
+              className="btn-outline inline-flex min-h-[34px] items-center gap-1 px-2.5 text-[12px]"
             >
               <Undo2 className="h-3.5 w-3.5" />
               <span>{dict.register.undoCorner}</span>
@@ -274,7 +274,7 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
               type="button"
               onClick={handleClear}
               data-testid="map-clear-btn"
-              className="flex min-h-[40px] items-center gap-1 rounded-xl border border-[#d6d0c2] bg-white px-3 text-xs font-bold text-stone-700 hover:bg-stone-50"
+              className="btn-outline inline-flex min-h-[34px] items-center gap-1 px-2.5 text-[12px]"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>{dict.register.clearMap}</span>
@@ -285,9 +285,9 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
               type="button"
               onClick={() => setPolygonDone(true)}
               data-testid="map-finish-polygon-btn"
-              className="flex min-h-[40px] items-center gap-1 rounded-xl bg-[#1a5338] px-3.5 text-xs font-extrabold text-white shadow-xs hover:bg-[#123826]"
+              className="btn-primary inline-flex min-h-[34px] items-center gap-1 px-3 text-[12px]"
             >
-              <Check className="h-3.5 w-3.5 text-lime-300" />
+              <Check className="h-3.5 w-3.5" />
               <span>{dict.register.finishPolygon}</span>
             </button>
           )}

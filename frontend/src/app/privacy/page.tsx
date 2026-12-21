@@ -1,135 +1,85 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Lock, ShieldCheck, Trash2 } from "lucide-react";
+import { ShieldCheck, Trash2 } from "lucide-react";
 import { useApp } from "@/components/AppContext";
+import { WorkspaceShell } from "@/components/workspace/WorkspaceShell";
 import type { Farmer } from "@/lib/types";
 
 export default function PrivacyPage() {
   const { dict, user } = useApp();
   const [farmers, setFarmers] = useState<Farmer[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) return;
-    setLoading(true);
+    if (!user || user.role === "partner") return;
     fetch("/api/farmers", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : { farmers: [] }))
-      .then((d: { farmers?: Farmer[] }) => setFarmers(d.farmers || []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { farmers?: Farmer[] } | null) => {
+        if (data?.farmers) setFarmers(data.farmers);
+      })
+      .catch(() => {});
   }, [user]);
 
-  const handleWithdraw = async (farmerId: string) => {
-    if (typeof window !== "undefined" && !window.confirm(dict.privacy.withdrawConfirm)) {
-      return;
-    }
-    setDeletingId(farmerId);
-    try {
-      const res = await fetch(`/api/farmers/${farmerId}`, { method: "DELETE" });
-      if (res.ok) {
-        setFarmers((prev) => prev.filter((f) => f.id !== farmerId));
-      }
-    } finally {
-      setDeletingId(null);
+  const withdrawFarmer = async (farmer: Farmer) => {
+    if (!window.confirm(`Withdraw consent and delete all records for ${farmer.name}?`)) return;
+    const res = await fetch(`/api/farmers/${farmer.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setFarmers((prev) => prev.filter((f) => f.id !== farmer.id));
+      window.dispatchEvent(new CustomEvent("soily-plots-changed"));
+      setStatus(`Deleted records for ${farmer.name}.`);
     }
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <Link
-            href="/"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#e5dfd0] bg-white text-stone-700 shadow-2xs"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-          <h1 className="text-lg font-extrabold tracking-tight text-stone-900">
-            {dict.privacy.title}
-          </h1>
+    <WorkspaceShell title={dict.app.privacyLink}>
+      <div className="mx-auto max-w-2xl px-4 py-10 space-y-6">
+        <div className="space-y-2">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <h1 className="font-display text-[28px] font-normal text-[var(--text-primary)]">{dict.app.privacyLink}</h1>
+          <p className="text-[14px] leading-relaxed text-[var(--text-secondary)]">
+            Plot boundaries, soil photos, voice notes, and harvest history are private by default and protected with row-level security. Nothing is shared with lenders, insurers, or partners unless a farmer explicitly grants time-limited consent.
+          </p>
         </div>
-        {user && user.role !== "partner" && (
-          <Link
-            href="/consent"
-            data-testid="open-consent-center-link"
-            className="flex min-h-[40px] items-center rounded-xl bg-[#1a5338] px-3 text-xs font-extrabold text-white shadow-xs"
-          >
-            {dict.sharing.consentCenterTitle}
-          </Link>
+
+        <div className="surface-panel p-5 space-y-2 text-[13px] text-[var(--text-secondary)] leading-relaxed">
+          <p><strong className="text-[var(--text-primary)]">Private by default:</strong> Only the owner account sees plot data and private media.</p>
+          <p><strong className="text-[var(--text-primary)]">Photos give cues only:</strong> Soil images never generate nutrient numbers.</p>
+          <p><strong className="text-[var(--text-primary)]">Right to withdraw:</strong> Delete a farmer record at any time to remove their plots, media, and history.</p>
+        </div>
+
+        {status && <p className="text-[13px] text-[var(--accent)]">{status}</p>}
+
+        {user && user.role !== "partner" && farmers.length > 0 && (
+          <section className="space-y-2.5">
+            <h2 className="text-[13px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Consent records
+            </h2>
+            <div className="divide-y divide-[var(--border-subtle)] surface-panel px-4">
+              {farmers.map((f) => (
+                <div key={f.id} className="flex items-center justify-between gap-2 py-3 text-[13px]">
+                  <div>
+                    <p className="font-medium text-[var(--text-primary)]">{f.name}</p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {f.village_or_woreda} · Consent {f.consent_at.slice(0, 10)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void withdrawFarmer(f)}
+                    className="btn-outline inline-flex h-8 items-center gap-1 px-2.5 text-[11px] text-[var(--danger)] hover:bg-[var(--danger-soft)]"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>Withdraw</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
       </div>
-
-      <section
-        data-testid="privacy-policy-card"
-        className="soily-card border-emerald-200/80 p-4 space-y-3 text-sm text-stone-700"
-      >
-        <div className="flex items-center gap-2 text-[#123826] font-extrabold">
-          <ShieldCheck className="h-5 w-5 text-emerald-700" />
-          <span>{dict.privacy.title}</span>
-        </div>
-        <p className="text-xs leading-relaxed">{dict.privacy.intro}</p>
-
-        <div className="soily-card-subtle p-3 space-y-1">
-          <h2 className="text-xs font-extrabold text-stone-900">{dict.privacy.whatWeKeepTitle}</h2>
-          <p className="text-xs leading-relaxed">{dict.privacy.whatWeKeepBody}</p>
-        </div>
-
-        <div className="soily-card-subtle p-3 space-y-1">
-          <h2 className="text-xs font-extrabold text-stone-900">{dict.privacy.whoSeesTitle}</h2>
-          <p className="text-xs leading-relaxed">{dict.privacy.whoSeesBody}</p>
-        </div>
-
-        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 space-y-1">
-          <h2 className="text-xs font-extrabold text-amber-950">{dict.privacy.withdrawTitle}</h2>
-          <p className="text-xs leading-relaxed text-amber-950/90">{dict.privacy.withdrawBody}</p>
-        </div>
-      </section>
-
-      <section className="soily-card p-4 space-y-3">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
-          <Lock className="h-4 w-4 text-emerald-700" />
-          <span>{dict.privacy.recordedConsentsTitle}</span>
-        </h2>
-
-        {!user ? (
-          <p className="text-xs text-stone-600">{dict.privacy.noFarmers}</p>
-        ) : loading ? (
-          <p className="text-xs text-stone-500">{dict.app.loading}</p>
-        ) : farmers.length === 0 ? (
-          <p className="text-xs text-stone-500">{dict.home.emptyTitle}</p>
-        ) : (
-          <div className="space-y-2">
-            {farmers.map((f) => (
-              <div
-                key={f.id}
-                data-testid={`consent-row-${f.id}`}
-                className="soily-card-subtle flex items-center justify-between gap-2 p-3 text-xs"
-              >
-                <div>
-                  <p className="font-extrabold text-stone-900">{f.name}</p>
-                  <p className="text-stone-600">{f.village_or_woreda}</p>
-                  <p className="text-[11px] text-emerald-800">
-                    {dict.privacy.consentedAt}: {new Date(f.consent_at).toLocaleString()}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={deletingId === f.id}
-                  onClick={() => void handleWithdraw(f.id)}
-                  data-testid={`withdraw-farmer-${f.id}`}
-                  className="flex min-h-[40px] items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-2.5 text-xs font-bold text-rose-800"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>{dict.privacy.withdrawBtn}</span>
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
+    </WorkspaceShell>
   );
 }

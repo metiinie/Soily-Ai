@@ -23,9 +23,14 @@ export interface AppRuntimeConfig {
   supportedLanguages?: SupportedLanguageEntry[];
 }
 
+export type ThemeMode = "light" | "dark";
+
 interface AppContextValue {
   language: Language;
   setLanguage: (lang: Language) => void;
+  theme: ThemeMode;
+  setTheme: (t: ThemeMode) => void;
+  toggleTheme: () => void;
   dict: TranslationDict;
   config: AppRuntimeConfig;
   user: UserProfile | null;
@@ -38,6 +43,7 @@ interface AppContextValue {
 }
 
 const CONFIG_CACHE_KEY = "soily_config_cache_v1";
+const THEME_KEY = "soily_theme_v1";
 
 const DEFAULT_CONFIG: AppRuntimeConfig = {
   speechEnabled: true,
@@ -51,11 +57,24 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>("en");
+  const [theme, setThemeState] = useState<ThemeMode>("light");
   const [config, setConfig] = useState<AppRuntimeConfig>(DEFAULT_CONFIG);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [pendingDraftsCount, setPendingDraftsCount] = useState(0);
   const [syncingDrafts, setSyncingDrafts] = useState(false);
+
+  const setTheme = useCallback((t: ThemeMode) => {
+    setThemeState(t);
+    if (typeof window !== "undefined") {
+      document.documentElement.dataset.theme = t;
+      localStorage.setItem(THEME_KEY, t);
+    }
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme(theme === "dark" ? "light" : "dark");
+  }, [theme, setTheme]);
 
   const refreshDraftCount = useCallback(() => {
     setPendingDraftsCount(listOfflineDrafts().length);
@@ -88,6 +107,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+
+    const savedTheme = localStorage.getItem(THEME_KEY);
+    if (savedTheme === "dark" || savedTheme === "light") {
+      setThemeState(savedTheme);
+      document.documentElement.dataset.theme = savedTheme;
+    } else {
+      document.documentElement.dataset.theme = "light";
+    }
 
     const savedLang = localStorage.getItem("soily_lang");
     if (savedLang && SUPPORTED_LANGUAGES.some((l) => l.code === savedLang)) {
@@ -186,6 +213,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         language,
         setLanguage,
+        theme,
+        setTheme,
+        toggleTheme,
         dict,
         config,
         user,

@@ -2,87 +2,287 @@
 
 :root {
   color-scheme: light;
-  --soily-bg: #f6f4ec;
-  --soily-surface: #ffffff;
-  --soily-surface-muted: #f2efe5;
-  --soily-border: #e5dfd0;
-  --soily-forest: #123826;
-  --soily-forest-mid: #1a5338;
-  --soily-lime: #a3e635;
-  --soily-amber: #d97706;
-  --soily-terracotta: #c2410c;
+  --bg-canvas: #faf9f5;
+  --bg-sidebar: #f4f2ec;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #f1efe8;
+  --bg-user-msg: #efede6;
+  --bg-composer: #ffffff;
+  --bg-hover: rgba(25, 24, 21, 0.045);
+  --bg-active: rgba(25, 24, 21, 0.08);
+  --border-subtle: rgba(25, 24, 21, 0.075);
+  --border-strong: rgba(25, 24, 21, 0.13);
+  --text-primary: #1a1917;
+  --text-secondary: #5e5b54;
+  --text-muted: #8a867d;
+  --accent: #1d5c40;
+  --accent-hover: #154530;
+  --accent-soft: rgba(29, 92, 64, 0.09);
+  --accent-fg: #ffffff;
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.1);
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.09);
+  --composer-shadow: 0 2px 10px rgba(25, 24, 21, 0.04), 0 12px 36px -14px rgba(25, 24, 21, 0.14);
+  --panel-shadow: -10px 0 40px -20px rgba(25, 24, 21, 0.14);
 }
 
-html {
-  scroll-behavior: smooth;
-  scroll-padding-bottom: 6.5rem;
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #212121;
+  --bg-sidebar: #171717;
+  --bg-elevated: #2a2a2a;
+  --bg-subtle: #282828;
+  --bg-user-msg: #2f2f2f;
+  --bg-composer: #2f2f2f;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-active: rgba(255, 255, 255, 0.11);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #ececec;
+  --text-secondary: #b4b4b4;
+  --text-muted: #848484;
+  --accent: #4cae7f;
+  --accent-hover: #62bf92;
+  --accent-soft: rgba(76, 174, 127, 0.14);
+  --accent-fg: #0e1d15;
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --composer-shadow: 0 4px 18px rgba(0, 0, 0, 0.28), 0 18px 42px -18px rgba(0, 0, 0, 0.55);
+  --panel-shadow: -12px 0 44px -18px rgba(0, 0, 0, 0.55);
 }
 
+html,
 body {
-  background-color: var(--soily-bg);
-  background-image:
-    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(26, 83, 56, 0.08), transparent),
-    radial-gradient(circle at 90% 15%, rgba(217, 119, 6, 0.045), transparent 45%);
-  color: #1c1917;
+  height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
   font-family:
-    "Plus Jakarta Sans",
+    "Inter",
     "Noto Sans Ethiopic",
     "Nyala",
+    ui-sans-serif,
     system-ui,
     -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
     Roboto,
     sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
-/* Crisp elevated card utility */
-.soily-card {
-  background-color: #ffffff;
-  border: 1px solid #e6e0d2;
-  border-radius: 1.25rem;
-  box-shadow:
-    0 1px 2px rgba(18, 56, 38, 0.04),
-    0 6px 18px -6px rgba(28, 25, 23, 0.06);
+/* Claude-style warm editorial serif display heading (zero external network fetches) */
+.font-display {
+  font-family:
+    "Iowan Old Style",
+    "Palatino Linotype",
+    "Book Antiqua",
+    Georgia,
+    "Noto Serif Ethiopic",
+    Cambria,
+    "Times New Roman",
+    serif;
+  letter-spacing: -0.02em;
 }
 
-.soily-card-subtle {
-  background-color: #faf8f2;
-  border: 1px solid #e8e2d5;
-  border-radius: 1rem;
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
-.soily-input {
-  background-color: #faf8f3;
-  border: 1px solid #d6d0c2;
-  border-radius: 0.875rem;
-  color: #1c1917;
-  transition:
-    border-color 150ms ease,
-    background-color 150ms ease,
-    box-shadow 150ms ease;
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
 
-.soily-input:focus {
-  outline: none;
-  background-color: #ffffff;
-  border-color: #1a5338;
-  box-shadow: 0 0 0 3px rgba(26, 83, 56, 0.14);
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 9999px;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
+/* Minimal semantic surface utilities */
+.surface-panel {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+}
+
+.surface-subtle {
+  background-color: var(--bg-subtle);
+  border-radius: 0.875rem;
+}
+
+.surface-composer {
+  background-color: var(--bg-composer);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1.625rem;
+  box-shadow: var(--composer-shadow);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.surface-composer:focus-within {
+  border-color: var(--border-strong);
+}
+
+.input-minimal {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.75rem;
+  color: var(--text-primary);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.input-minimal::placeholder {
+  color: var(--text-muted);
+}
+
+.input-minimal:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.btn-primary {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  border-radius: 9999px;
+  font-weight: 500;
+  transition: background-color 140ms ease, transform 100ms ease, opacity 140ms ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  color: var(--text-secondary);
+  border-radius: 0.625rem;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.btn-outline {
+  background-color: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  border-radius: 9999px;
+  font-weight: 500;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+.pill-chip {
+  background-color: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  border-radius: 9999px;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.pill-chip:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* Amharic readability */
+[lang="am"],
+.font-ethiopic {
+  line-height: 1.7;
+}
+
+@keyframes soily-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: soily-fade-up 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes soily-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-in-right {
+  animation: soily-slide-in-right 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes soily-slide-up-sheet {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-up-sheet {
+  animation: soily-slide-up-sheet 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Leaflet map polish */
 .leaflet-container {
   font-family: inherit !important;
   z-index: 1;
+  background: var(--bg-subtle);
 }
 
 .leaflet-control-attribution {
   font-size: 9px !important;
-  background: rgba(255, 255, 255, 0.8) !important;
+  background: rgba(250, 249, 245, 0.85) !important;
   backdrop-filter: blur(4px);
 }

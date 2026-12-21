@@ -1,83 +1,42 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Activity, AlertTriangle, ArrowLeft, RefreshCw, Shield, Wallet } from "lucide-react";
-import { useApp } from "@/components/AppContext";
+import { RefreshCw } from "lucide-react";
+import { WorkspaceShell } from "@/components/workspace/WorkspaceShell";
 
-interface ProviderMetricRow {
-  category: string;
-  provider: string;
-  calls: number;
-  failures: number;
-  failure_rate_pct: number;
-  avg_latency_ms: number;
-  p95_latency_ms: number;
-  status: "healthy" | "degraded" | "down";
-  last_error: string | null;
-  last_called_at: string | null;
-}
-
-interface OpsStatusPayload {
-  ok: boolean;
-  checked_at: string;
-  uptime_sec: number;
+interface OpsSnapshot {
   env: string;
-  providers: ProviderMetricRow[];
-  usage_and_budgets: {
-    day: string;
-    usage: {
-      speechGlobalToday: number;
-      llmGlobalToday: number;
-      smsGlobalToday: number;
-      ivrMinutesGlobalToday: number;
-      estimatedSpendEtb: number;
-    };
-    costBudgets: {
-      dailyBudgetEtb: number;
-      monthlyBudgetEtb: number;
-      dailyUtilizationPct: number;
-      alertThresholdPct: number;
-      overAlertThreshold: boolean;
-      overDailyBudget: boolean;
-    };
+  uptime_sec: number;
+  providers: Array<{
+    category: string;
+    provider: string;
+    calls: number;
+    failures: number;
+    failure_rate_pct: number;
+    avg_latency_ms: number;
+    p95_latency_ms: number;
+    status: string;
+  }>;
+  usage_and_budgets?: {
+    usage: { estimatedSpendEtb: number };
+    costBudgets: { dailyBudgetEtb: number; dailyUtilizationPct: number };
   };
-  alerts: Array<{ ts: string; severity: "warn" | "critical"; title: string; detail: string }>;
-  recent_errors: Array<{ ts: string; source: string; message: string; route?: string }>;
-  rateLimiter: {
-    activeBuckets: number;
-    totalBlocked: number;
-    generalLimitPerMin: number;
-    sensitiveLimitPerMin: number;
-  };
-  supportedLanguages: Array<{ code: string; label: string; name: string; nativeName: string }>;
+  alerts: Array<{ ts: string; severity: string; title: string; detail: string }>;
+  recent_errors: Array<{ ts: string; source: string; message: string }>;
 }
 
-export default function OpsDashboardPage() {
-  const { dict } = useApp();
+export default function OpsPage() {
   const router = useRouter();
-  const [data, setData] = useState<OpsStatusPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<OpsSnapshot | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/ops/status", { cache: "no-store" });
-      if (res.status === 401) {
-        router.replace("/login");
-        return;
-      }
-      if (res.status === 403) {
-        router.replace("/partner");
-        return;
-      }
-      if (res.ok) {
-        setData((await res.json()) as OpsStatusPayload);
-      }
-    } finally {
-      setLoading(false);
+    const res = await fetch("/api/ops/status", { cache: "no-store" });
+    if (res.status === 401) {
+      router.replace("/login");
+      return;
     }
+    if (res.ok) setData((await res.json()) as OpsSnapshot);
   }, [router]);
 
   useEffect(() => {
@@ -85,171 +44,71 @@ export default function OpsDashboardPage() {
   }, [load]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <Link
-          href="/"
-          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-extrabold text-[#123826]"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>{dict.app.back}</span>
-        </Link>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/admin/spend"
-            className="inline-flex min-h-[40px] items-center rounded-xl border border-[#d6d0c2] bg-white px-3 text-xs font-bold text-stone-800 shadow-2xs"
-          >
-            {dict.channels.adminSpendLink}
-          </Link>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#d6d0c2] bg-white px-3 text-xs font-bold text-stone-800 shadow-2xs"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>{dict.app.retry}</span>
+    <WorkspaceShell title="Operations & Reliability">
+      <div className="mx-auto max-w-5xl px-4 py-8 space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="font-display text-[28px] font-normal text-[var(--text-primary)]">Operations & Reliability</h1>
+            <p className="text-[13px] text-[var(--text-secondary)]">
+              Env: {data?.env || "—"} · Uptime: {data?.uptime_sec ?? 0}s
+            </p>
+          </div>
+          <button type="button" onClick={() => void load()} className="btn-outline inline-flex h-9 items-center gap-1.5 px-3 text-[12px]">
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </button>
         </div>
-      </div>
 
-      <section className="soily-card p-4 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-[#123826]">
-              <Activity className="h-4.5 w-4.5" />
-            </span>
-            <h1 className="text-lg font-extrabold tracking-tight text-stone-900">
-              {dict.ops.title}
-            </h1>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="surface-panel p-4">
+            <p className="text-[11px] text-[var(--text-muted)]">Estimated Spend Today</p>
+            <p className="mt-1 text-[22px] font-semibold tabular-nums">
+              {data?.usage_and_budgets?.usage.estimatedSpendEtb ?? 0} ETB
+            </p>
           </div>
-          {data && (
-            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-900 tabular-nums">
-              {data.env} · {data.uptime_sec}s up
-            </span>
-          )}
+          <div className="surface-panel p-4">
+            <p className="text-[11px] text-[var(--text-muted)]">Daily Budget</p>
+            <p className="mt-1 text-[22px] font-semibold tabular-nums">
+              {data?.usage_and_budgets?.costBudgets.dailyBudgetEtb ?? 0} ETB
+            </p>
+          </div>
+          <div className="surface-panel p-4">
+            <p className="text-[11px] text-[var(--text-muted)]">Active Alerts</p>
+            <p className="mt-1 text-[22px] font-semibold tabular-nums">{data?.alerts.length ?? 0}</p>
+          </div>
         </div>
 
-        {data && (
-          <div className="space-y-4 text-xs">
-            <div className="soily-card-subtle p-3.5 space-y-2">
-              <div className="flex items-center justify-between font-extrabold text-stone-900">
-                <span className="flex items-center gap-1.5">
-                  <Wallet className="h-4 w-4 text-emerald-700" />
-                  {dict.ops.costBudgetTitle}
-                </span>
-                <span
-                  className={`tabular-nums ${
-                    data.usage_and_budgets.costBudgets.overAlertThreshold
-                      ? "text-rose-700"
-                      : "text-[#123826]"
-                  }`}
-                >
-                  {data.usage_and_budgets.usage.estimatedSpendEtb} /{" "}
-                  {data.usage_and_budgets.costBudgets.dailyBudgetEtb} ETB (
-                  {data.usage_and_budgets.costBudgets.dailyUtilizationPct}%)
-                </span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-stone-200">
-                <div
-                  className={`h-full rounded-full ${
-                    data.usage_and_budgets.costBudgets.overAlertThreshold
-                      ? "bg-rose-600"
-                      : "bg-[#1a5338]"
-                  }`}
-                  style={{
-                    width: `${Math.min(100, data.usage_and_budgets.costBudgets.dailyUtilizationPct)}%`,
-                  }}
-                />
-              </div>
-              <p className="text-[11px] text-stone-600 tabular-nums">
-                Monthly budget: {data.usage_and_budgets.costBudgets.monthlyBudgetEtb} ETB · Alert
-                threshold: {data.usage_and_budgets.costBudgets.alertThresholdPct}%
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-stone-500">
-                {dict.ops.providersTitle}
-              </h2>
-              {data.providers.length === 0 ? (
-                <p className="text-stone-500">{dict.ops.noCallsYet}</p>
-              ) : (
-                <div className="space-y-1.5">
-                  {data.providers.map((p) => (
-                    <div
-                      key={`${p.category}:${p.provider}`}
-                      className="soily-card-subtle flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
-                    >
-                      <div>
-                        <p className="font-extrabold text-stone-900">
-                          {p.category} · {p.provider}
-                        </p>
-                        <p className="text-[11px] text-stone-600 tabular-nums">
-                          Calls: {p.calls} · Failures: {p.failures} ({p.failure_rate_pct}%) · Avg:{" "}
-                          {p.avg_latency_ms}ms · p95: {p.p95_latency_ms}ms
-                        </p>
-                      </div>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
-                          p.status === "healthy"
-                            ? "bg-emerald-100 text-emerald-900"
-                            : p.status === "degraded"
-                              ? "bg-amber-100 text-amber-900"
-                              : "bg-rose-100 text-rose-900"
-                        }`}
-                      >
-                        {p.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div className="soily-card-subtle p-3 space-y-1">
-                <p className="flex items-center gap-1.5 font-extrabold text-stone-900">
-                  <Shield className="h-4 w-4 text-emerald-700" />
-                  {dict.ops.rateLimiterTitle}
-                </p>
-                <p className="text-[11px] text-stone-600 tabular-nums">
-                  General: {data.rateLimiter.generalLimitPerMin}/min · Auth/Share:{" "}
-                  {data.rateLimiter.sensitiveLimitPerMin}/min · Blocked:{" "}
-                  {data.rateLimiter.totalBlocked}
-                </p>
-              </div>
-              <div className="soily-card-subtle p-3 space-y-1">
-                <p className="font-extrabold text-stone-900">{dict.ops.languagesTitle}</p>
-                <p className="text-[11px] text-stone-600">
-                  {data.supportedLanguages.map((l) => `${l.code} (${l.name})`).join(", ")}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <h2 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-stone-500">
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
-                {dict.ops.alertsTitle}
-              </h2>
-              {data.alerts.length === 0 ? (
-                <p className="text-stone-500">{dict.ops.noAlerts}</p>
-              ) : (
-                data.alerts.map((a, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px]"
-                  >
-                    <p className="font-extrabold text-rose-900">
-                      [{a.severity.toUpperCase()}] {a.title}
-                    </p>
-                    <p className="text-rose-800">{a.detail}</p>
-                  </div>
-                ))
-              )}
-            </div>
+        <section className="space-y-2">
+          <h2 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Providers</h2>
+          <div className="surface-panel overflow-x-auto px-4">
+            <table className="w-full text-left text-[13px] tabular-nums">
+              <thead>
+                <tr className="border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                  <th className="py-2.5 pr-3 font-medium">Provider</th>
+                  <th className="py-2.5 px-2 font-medium text-right">Calls</th>
+                  <th className="py-2.5 px-2 font-medium text-right">Fail %</th>
+                  <th className="py-2.5 px-2 font-medium text-right">Avg ms</th>
+                  <th className="py-2.5 pl-2 font-medium text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {(data?.providers || []).length === 0 ? (
+                  <tr><td colSpan={5} className="py-6 text-center text-[var(--text-muted)]">No provider calls logged yet.</td></tr>
+                ) : (
+                  (data?.providers || []).map((p) => (
+                    <tr key={`${p.category}:${p.provider}`}>
+                      <td className="py-2.5 pr-3 font-medium">{p.category}:{p.provider}</td>
+                      <td className="py-2.5 px-2 text-right">{p.calls}</td>
+                      <td className="py-2.5 px-2 text-right">{p.failure_rate_pct}%</td>
+                      <td className="py-2.5 px-2 text-right">{p.avg_latency_ms}</td>
+                      <td className="py-2.5 pl-2 text-right capitalize">{p.status}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
-        )}
-      </section>
-    </div>
+        </section>
+      </div>
+    </WorkspaceShell>
   );
 }

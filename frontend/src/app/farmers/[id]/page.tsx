@@ -1,22 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Download, User } from "lucide-react";
-import { useApp } from "@/components/AppContext";
-import { SeasonComparisonCard } from "@/components/SeasonComparisonCard";
+import { Download } from "lucide-react";
+import { WorkspaceShell } from "@/components/workspace/WorkspaceShell";
 import type { Farmer, Plot, SeasonProductionRow } from "@/lib/types";
 
 export default function FarmerReportPage() {
   const { id } = useParams<{ id: string }>();
-  const { dict } = useApp();
   const router = useRouter();
-
   const [farmer, setFarmer] = useState<Farmer | null>(null);
   const [plots, setPlots] = useState<Plot[]>([]);
-  const [comparison, setComparison] = useState<SeasonProductionRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [rows, setRows] = useState<SeasonProductionRow[]>([]);
 
   useEffect(() => {
     fetch(`/api/farmers/${id}/summary`, { cache: "no-store" })
@@ -33,70 +28,65 @@ export default function FarmerReportPage() {
           };
           setFarmer(data.farmer);
           setPlots(data.plots || []);
-          setComparison(data.season_comparison || []);
+          setRows(data.season_comparison || []);
         }
       })
-      .finally(() => setLoading(false));
+      .catch(() => {});
   }, [id, router]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <Link
-            href="/"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#e5dfd0] bg-white text-stone-700 shadow-2xs"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
+    <WorkspaceShell title={farmer?.name || "Farmer report"} subtitle={farmer?.village_or_woreda}>
+      <div className="mx-auto max-w-4xl px-4 py-8 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="flex items-center gap-1.5 text-lg font-extrabold tracking-tight text-stone-900">
-              <User className="h-4 w-4 text-emerald-700" />
-              <span>{farmer?.name || dict.orgs.farmerReportLink}</span>
-            </h1>
-            <p className="text-xs text-stone-600">{farmer?.village_or_woreda || ""}</p>
+            <h1 className="font-display text-[28px] font-normal text-[var(--text-primary)]">{farmer?.name || "Farmer report"}</h1>
+            <p className="text-[13px] text-[var(--text-secondary)]">
+              {farmer?.village_or_woreda} · {plots.length} plot(s)
+            </p>
           </div>
+          <div className="flex gap-2">
+            <a href={`/api/farmers/${id}/report.csv`} className="btn-outline inline-flex h-9 items-center gap-1.5 px-3 text-[12px]">
+              <Download className="h-3.5 w-3.5" /> CSV
+            </a>
+            <a href={`/api/farmers/${id}/report.pdf`} className="btn-outline inline-flex h-9 items-center gap-1.5 px-3 text-[12px]">
+              <Download className="h-3.5 w-3.5" /> PDF
+            </a>
+          </div>
+        </div>
+
+        <div className="surface-panel overflow-x-auto px-4">
+          <table className="w-full text-left text-[13px] tabular-nums">
+            <thead>
+              <tr className="border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                <th className="py-2.5 pr-3 font-medium">Season</th>
+                <th className="py-2.5 px-2 font-medium text-right">Yield (q)</th>
+                <th className="py-2.5 px-2 font-medium text-right">q/ha</th>
+                <th className="py-2.5 px-2 font-medium text-right">Cost ETB</th>
+                <th className="py-2.5 pl-2 font-medium text-right">Net ETB</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]">
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-[var(--text-muted)]">No harvest seasons recorded yet.</td>
+                </tr>
+              ) : (
+                rows.map((r) => (
+                  <tr key={`${r.year}-${r.season}`}>
+                    <td className="py-2.5 pr-3 font-medium text-[var(--text-primary)]">{r.year} {r.season}</td>
+                    <td className="py-2.5 px-2 text-right">{r.total_yield_q ?? "—"}</td>
+                    <td className="py-2.5 px-2 text-right">{r.avg_yield_q_per_ha ?? "—"}</td>
+                    <td className="py-2.5 px-2 text-right">{r.total_cost_etb?.toLocaleString() ?? "—"}</td>
+                    <td className="py-2.5 pl-2 text-right font-medium text-[var(--accent)]">
+                      {r.net_return_etb?.toLocaleString() ?? "—"}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
-
-      {loading ? (
-        <div className="soily-card p-6 text-center text-sm text-stone-500">
-          {dict.app.loading}
-        </div>
-      ) : !farmer ? (
-        <div className="soily-card p-6 text-center text-sm text-stone-600">
-          Farmer record not found or access denied.
-        </div>
-      ) : (
-        <>
-          <div className="soily-card flex flex-wrap items-center justify-between gap-2 p-3.5 text-xs">
-            <span className="font-extrabold text-stone-800 tabular-nums">
-              n = {plots.length} plots ·{" "}
-              {Math.round(plots.reduce((a, p) => a + p.area_ha, 0) * 100) / 100} ha
-            </span>
-            <div className="flex gap-2">
-              <a
-                href={`/api/farmers/${id}/report.csv`}
-                data-testid="export-farmer-csv"
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#d6d0c2] bg-[#faf8f3] px-2.5 font-bold text-stone-800"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>{dict.orgs.exportCsv}</span>
-              </a>
-              <a
-                href={`/api/farmers/${id}/report.pdf`}
-                data-testid="export-farmer-pdf"
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#1a5338] px-2.5 font-bold text-white"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>{dict.orgs.exportPdf}</span>
-              </a>
-            </div>
-          </div>
-
-          <SeasonComparisonCard rows={comparison} />
-        </>
-      )}
-    </div>
+    </WorkspaceShell>
   );
 }
