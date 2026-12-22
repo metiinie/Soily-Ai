@@ -6,13 +6,15 @@ import { Loader2, Mic, Sprout, X } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { ArtifactHarvestTab } from "@/components/artifacts/ArtifactHarvestTab";
 import { ArtifactMapTab } from "@/components/artifacts/ArtifactMapTab";
-import { ArtifactPanel } from "@/components/artifacts/ArtifactPanel";
+import {
+  ArtifactPanel,
+  type ArtifactTabId,
+} from "@/components/artifacts/ArtifactPanel";
 import { ArtifactPlanTab } from "@/components/artifacts/ArtifactPlanTab";
 import { ArtifactSoilTab } from "@/components/artifacts/ArtifactSoilTab";
 import { ArtifactWatchTab } from "@/components/artifacts/ArtifactWatchTab";
 import { type ComposerActionId } from "@/components/chat/ActionMenu";
 import { Composer } from "@/components/chat/Composer";
-import type { ArtifactTabId } from "@/components/chat/InlineArtifactCard";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { ActivityModal } from "@/components/modals/ActivityModal";
 import { ChannelLinkModal } from "@/components/modals/ChannelLinkModal";
@@ -195,8 +197,8 @@ export function PlotWorkspace({ plotId: id, defaultTab = "plan" }: PlotWorkspace
       } else {
         setActiveTab(defaultTab);
       }
-      if (alertParam) {
-        setFocusedAlertId(alertParam);
+      if (alertParam || params.get("ask") === "1") {
+        if (alertParam) setFocusedAlertId(alertParam);
         setAiOpen(true);
       }
     }

@@ -50,6 +50,10 @@ export default function ConsentPage() {
       router.replace("/login");
       return;
     }
+    if (res.status === 403) {
+      router.replace("/partner");
+      return;
+    }
     if (res.ok) {
       const data = (await res.json()) as {
         grants: ConsentGrant[];

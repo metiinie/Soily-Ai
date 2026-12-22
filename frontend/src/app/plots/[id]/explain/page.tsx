@@ -8,8 +8,10 @@ export default function ExplainRedirectPage() {
   const router = useRouter();
 
   useEffect(() => {
-    const qs = typeof window !== "undefined" ? window.location.search : "";
-    router.replace(`/plots/${id}${qs}`);
+    const params =
+      typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    params.set("ask", "1");
+    router.replace(`/plots/${id}?${params.toString()}`);
   }, [id, router]);
 
   return null;

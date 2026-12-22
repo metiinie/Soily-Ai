@@ -36,6 +36,10 @@ export default function AdminSpendPage() {
           router.replace("/login");
           return;
         }
+        if (res.status === 403) {
+          router.replace("/partner");
+          return;
+        }
         if (res.ok) setData((await res.json()) as SpendData);
       })
       .catch(() => {});

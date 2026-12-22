@@ -2,7 +2,8 @@
 
 import { CloudRain, FlaskConical, MapPin, Sprout, Wheat } from "lucide-react";
 import { useApp } from "@/components/AppContext";
-import type { ArtifactTabId } from "@/components/chat/InlineArtifactCard";
+
+export type ArtifactTabId = "map" | "soil" | "plan" | "watch" | "harvest";
 
 interface ArtifactPanelProps {
   activeTab: ArtifactTabId;

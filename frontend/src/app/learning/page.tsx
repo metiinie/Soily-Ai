@@ -37,6 +37,10 @@ export default function LearningPage() {
       router.replace("/login");
       return;
     }
+    if (res.status === 403) {
+      router.replace("/partner");
+      return;
+    }
     if (res.ok) setSummary((await res.json()) as EvalSummary);
   }, [router]);
 
