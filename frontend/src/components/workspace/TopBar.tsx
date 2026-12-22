@@ -1,7 +1,9 @@
 "use client";
 
-import { ChevronDown, Menu, PanelLeftOpen, PanelRight } from "lucide-react";
+import { Menu, MessageSquare, PanelLeftOpen } from "lucide-react";
+import { isMachineTranslated, SUPPORTED_LANGUAGES } from "@/i18n";
 import { useApp } from "@/components/AppContext";
+import type { Language } from "@/lib/types";
 import { OfflineSyncPill } from "./OfflineSyncPill";
 
 interface TopBarProps {
@@ -9,10 +11,9 @@ interface TopBarProps {
   subtitle?: string;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
-  artifactOpen?: boolean;
-  onToggleArtifact?: () => void;
-  showArtifactToggle?: boolean;
-  centerSlot?: React.ReactNode;
+  aiOpen?: boolean;
+  onToggleAi?: () => void;
+  showAiToggle?: boolean;
   rightSlot?: React.ReactNode;
 }
 
@@ -21,93 +22,118 @@ export function TopBar({
   subtitle,
   sidebarOpen,
   onToggleSidebar,
-  artifactOpen = false,
-  onToggleArtifact,
-  showArtifactToggle = false,
-  centerSlot,
+  aiOpen = false,
+  onToggleAi,
+  showAiToggle = false,
   rightSlot,
 }: TopBarProps) {
-  const { config } = useApp();
+  const { config, dict, language, setLanguage } = useApp();
 
   return (
     <header
-      className="flex h-[54px] shrink-0 items-center justify-between gap-2 px-3 sm:px-4"
-      style={{ backgroundColor: "var(--bg-canvas)" }}
+      className="flex h-[56px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 sm:px-5"
+      style={{ backgroundColor: "var(--bg-elevated)" }}
     >
-      {/* Left: minimal sidebar trigger + quiet title */}
-      <div className="flex min-w-0 items-center gap-1.5">
+      {/* Left: Menu / Sidebar toggle + Plot Title */}
+      <div className="flex min-w-0 items-center gap-2">
         <button
           type="button"
           onClick={onToggleSidebar}
-          aria-label="Toggle sidebar"
+          aria-label="Toggle menu"
           data-testid="sidebar-toggle-btn"
-          className="btn-ghost flex h-9 w-9 shrink-0 items-center justify-center"
+          className="btn-ghost flex h-10 w-10 shrink-0 items-center justify-center"
         >
-          <Menu className="h-4.5 w-4.5 lg:hidden" />
+          <Menu className="h-5 w-5 lg:hidden" />
           <PanelLeftOpen
             className={`hidden h-4.5 w-4.5 ${sidebarOpen ? "lg:hidden" : "lg:block"}`}
           />
         </button>
 
         {title && (
-          <button
-            type="button"
-            onClick={showArtifactToggle ? onToggleArtifact : undefined}
-            className={`flex min-w-0 items-center gap-1 rounded-lg px-2 py-1 text-left transition ${
-              showArtifactToggle ? "hover:bg-[var(--bg-hover)]" : ""
-            }`}
-          >
-            <span className="truncate text-[14.5px] font-medium text-[var(--text-primary)]">
+          <div className="min-w-0 leading-tight">
+            <h1
+              className="truncate text-[15.5px] font-semibold"
+              style={{ color: "var(--text-primary)" }}
+            >
               {title}
-            </span>
+            </h1>
             {subtitle && (
-              <span className="hidden md:inline truncate text-[12px] text-[var(--text-muted)] ml-1">
+              <p className="truncate text-[12px]" style={{ color: "var(--text-muted)" }}>
                 {subtitle}
-              </span>
+              </p>
             )}
-            {showArtifactToggle && (
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            )}
-          </button>
+          </div>
         )}
       </div>
 
-      {/* Optional centered chip strip */}
-      {centerSlot && (
-        <div className="hidden xl:flex items-center gap-1">{centerSlot}</div>
-      )}
-
-      {/* Right: whisper-quiet status + artifact drawer toggle */}
-      <div className="flex shrink-0 items-center gap-1.5">
+      {/* Right: 1-tap Language Switcher (EN/AM/OM) + Demo notice + Offline sync + Ask AI */}
+      <div className="flex shrink-0 items-center gap-2">
         <OfflineSyncPill compact />
 
         {!config.rulesValidated && (
           <span
             data-testid="demo-guidance-banner"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+            title={dict.app.demoBanner}
+            className="hidden md:inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium"
             style={{ backgroundColor: "var(--warn-soft)", color: "var(--warn)" }}
           >
             <span className="h-1.5 w-1.5 rounded-full bg-[var(--warn)]" />
-            <span>Demo</span>
+            <span>Demo · not validated</span>
           </span>
         )}
 
+        {isMachineTranslated(language) && (
+          <span
+            data-testid="translation-review-badge"
+            className="hidden sm:inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium"
+            style={{ backgroundColor: "var(--warn-soft)", color: "var(--warn)" }}
+          >
+            NEEDS NATIVE REVIEW
+          </span>
+        )}
+
+        {/* Always 1-tap reachable EN / አማ / OM switcher */}
+        <div
+          className="flex items-center gap-0.5 rounded-xl p-0.5"
+          style={{ backgroundColor: "var(--bg-subtle)" }}
+          role="group"
+          aria-label="Language"
+        >
+          {SUPPORTED_LANGUAGES.map((opt) => (
+            <button
+              key={opt.code}
+              type="button"
+              onClick={() => setLanguage(opt.code as Language)}
+              data-testid={`lang-${opt.code}`}
+              title={opt.nativeName}
+              className="min-h-[30px] rounded-lg px-2 text-[11.5px] font-semibold transition"
+              style={
+                language === opt.code
+                  ? { backgroundColor: "var(--bg-elevated)", color: "var(--text-primary)" }
+                  : { color: "var(--text-secondary)" }
+              }
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
         {rightSlot}
 
-        {showArtifactToggle && onToggleArtifact && (
+        {showAiToggle && onToggleAi && (
           <button
             type="button"
-            onClick={onToggleArtifact}
-            data-testid="artifact-toggle-btn"
-            aria-label={artifactOpen ? "Hide plot artifacts" : "Open plot artifacts"}
-            className={`inline-flex h-8.5 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium transition ${
-              artifactOpen
-                ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
-                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-            }`}
+            onClick={onToggleAi}
+            data-testid="ai-drawer-toggle-btn"
+            className="hidden lg:inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 text-[13px] font-semibold transition"
+            style={
+              aiOpen
+                ? { backgroundColor: "var(--accent)", color: "var(--accent-fg)" }
+                : { backgroundColor: "var(--accent-soft)", color: "var(--accent)" }
+            }
           >
-            <PanelRight className="h-4 w-4" />
-            <span className="hidden sm:inline">Details</span>
+            <MessageSquare className="h-4 w-4" />
+            <span>{dict.roleUi.askAiBtn}</span>
           </button>
         )}
       </div>

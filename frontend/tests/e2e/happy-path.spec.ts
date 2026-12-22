@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 const SAMPLE_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-test("Soily conversational workspace happy path: register -> chat + soil/plan artifacts -> explain -> harvest modal on 360px", async ({
+test("Soily role-adaptive happy path: register -> soil/plan/harvest tabs -> voice/text Ask Soilly -> harvest modal on 360px", async ({
   page,
 }) => {
   // 1. Language switcher & demo sign-in
@@ -57,9 +57,8 @@ test("Soily conversational workspace happy path: register -> chat + soil/plan ar
   await page.getByTestId("submit-plot-btn").click();
   await page.waitForURL(/\/plots\/[^/]+$/);
 
-  // 3. Inline artifact cards -> open Soil artifact tab
-  await expect(page.getByTestId("inline-artifact-soil")).toBeVisible();
-  await page.getByTestId("inline-artifact-soil").click();
+  // 3. Soil tab directly visible via horizontal nav
+  await page.getByTestId("artifact-tab-soil").click();
   await expect(page.getByTestId("soil-snapshot-card")).toBeVisible();
   await expect(page.getByTestId("soil-prop-ph")).toBeVisible();
   await expect(page.getByTestId("photo-cues-card")).toBeVisible();
@@ -68,7 +67,7 @@ test("Soily conversational workspace happy path: register -> chat + soil/plan ar
   await page.getByTestId("save-cues-btn").click();
   await expect(page.getByTestId("photo-cues-confidence")).toContainText("High confidence");
 
-  // 4. Plan artifact tab & Belg toggle
+  // 4. Season Plan tab & Belg toggle
   await page.getByTestId("artifact-tab-plan").click();
   await expect(page.getByTestId("season-plan-card")).toBeVisible();
   await expect(page.getByTestId("plan-rules-source")).toContainText("SAMPLE");
@@ -76,10 +75,8 @@ test("Soily conversational workspace happy path: register -> chat + soil/plan ar
   await page.getByTestId("season-btn-Belg").click();
   await expect(page.getByTestId("season-plan-card")).toContainText("SAMPLE-");
 
-  // Close mobile artifact sheet
-  await page.getByRole("button", { name: "Close panel" }).click();
-
-  // 5. Chat directly on the plot thread using quick prompt chip
+  // 5. Open Ask Soilly voice/text sheet on mobile & ask quick question
+  await page.getByTestId("floating-ask-soilly-btn").click();
   await page.getByTestId("chip-why-crop").click();
   await expect(page.getByTestId("msg-assistant").first()).toBeVisible();
 

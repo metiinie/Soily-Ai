@@ -357,5 +357,26 @@
     "languagesTitle": "የተዋቀሩ ቋንቋዎች (config/languages.json)",
     "alertsTitle": "የቡድን ማስጠንቀቂያዎች",
     "noAlerts": "ንቁ ማስጠንቀቂያ የለም።"
+  },
+  "roleUi": {
+    "askAiBtn": "ሶይሊን ይጠይቁ",
+    "askAiVoiceHint": "በድምጽ ወይም በጽሑፍ",
+    "requestVisit": "የባለሙያ ጉብኝት ጠይቅ",
+    "visitRequested": "ጉብኝት ተጠይቋል",
+    "phAcidic": "አሲዳማ አፈር — ስለ ኖራ ባለሙያ ይጠይቁ",
+    "phBalanced": "ተመጣጣኝ — ለአብዛኛው ሰብል ተስማሚ",
+    "phAlkaline": "አልካላይን አፈር",
+    "ocLow": "ዝቅተኛ ብስባሽ — ኮምፖስት ይጨምሩ",
+    "ocGood": "መካከለኛ እስከ ጥሩ ብስባሽ",
+    "soilDetailsToggle": "ዝርዝር ልኬቶችን አሳይ",
+    "rainLow": "ከመደበኛው ያነሰ ዝናብ",
+    "rainNormal": "ዝናብ በመደበኛ ደረጃ ላይ ነው",
+    "rainHigh": "ከመደበኛው የበለጠ ዝናብ",
+    "vegCloudy": "ደመናማ ሰማይ — በቀጣይ ይታያል",
+    "vegLow": "ከአካባቢው ማሳዎች ያነሰ አረንጓዴነት",
+    "vegGood": "ጤናማ የሰብል አረንጓዴነት",
+    "actionCenterTitle": "ለዚህ ወቅት የሚመከር እርምጃ",
+    "farmerToolsLabel": "መለያዬ እና ማጋራት",
+    "agentToolsLabel": "የባለሙያ እና የህብረት ስራ መሳሪያዎች"
   }
 }

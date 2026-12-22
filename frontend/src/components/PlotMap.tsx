@@ -11,9 +11,14 @@ import { useApp } from "./AppContext";
 interface PlotMapProps {
   geometry: PlotGeometry;
   onGeometryChange: (geom: PlotGeometry, areaHa?: number) => void;
+  heightClass?: string;
 }
 
-export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
+export default function PlotMap({
+  geometry,
+  onGeometryChange,
+  heightClass = "h-72 sm:h-80",
+}: PlotMapProps) {
   const { dict } = useApp();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -56,6 +61,12 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
     mapRef.current = map;
     layerGroupRef.current = group;
 
+    // Keep Leaflet tiles crisp whenever the user drags the panel wider or narrower
+    const ro = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+    });
+    ro.observe(containerRef.current);
+
     map.on("click", (e: L.LeafletMouseEvent) => {
       const lon = Math.round(e.latlng.lng * 1000000) / 1000000;
       const lat = Math.round(e.latlng.lat * 1000000) / 1000000;
@@ -75,6 +86,7 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
     });
 
     return () => {
+      ro.disconnect();
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
@@ -240,7 +252,7 @@ export default function PlotMap({ geometry, onGeometryChange }: PlotMapProps) {
       <div
         ref={containerRef}
         data-testid="plot-map"
-        className="h-60 w-full overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)]"
+        className={`${heightClass} w-full overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-subtle)]`}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">

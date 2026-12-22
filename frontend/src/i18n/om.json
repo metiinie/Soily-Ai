@@ -357,5 +357,26 @@
     "languagesTitle": "Afaanota Qophaa'an (config/languages.json)",
     "alertsTitle": "Akeekkachiisa Garee",
     "noAlerts": "Akeekkachiisni hojiirra jiru hin jiru."
+  },
+  "roleUi": {
+    "askAiBtn": "Soily Gaafadhu",
+    "askAiVoiceHint": "Sagalee ykn barreeffamaan",
+    "requestVisit": "Daawwannaa Ogeessaa Gaafadhu",
+    "visitRequested": "Daawwannaan gaafatameera",
+    "phAcidic": "Biyyoo asiidawaa — waa’ee nooraa ogeessa gaafadhu",
+    "phBalanced": "Madaalawaa — midhaanota hedduuf gaarii",
+    "phAlkaline": "Biyyoo alkaalayinii",
+    "ocLow": "Kompoostiin xiqqaa — kompoostii dabali",
+    "ocGood": "Kompoostii giddugaleessaa hanga gaarii",
+    "soilDetailsToggle": "Safartuu bal’aa agarsiisi",
+    "rainLow": "Rooba idilee gadi",
+    "rainNormal": "Roobni sadarkaa idilee keessa jira",
+    "rainHigh": "Rooba idilee ol",
+    "vegCloudy": "Duumessa — yeroo itti aanu ilaalama",
+    "vegLow": "Magariisummaan maasii naannoo gadi",
+    "vegGood": "Magariisummaa midhaanii gaarii",
+    "actionCenterTitle": "Tarkaanfii Waqtii Kanaaf Gorfame",
+    "farmerToolsLabel": "Herrega Koo fi Qoodinsa",
+    "agentToolsLabel": "Meeshaalee Ogeessaa fi Waldaa"
   }
 }

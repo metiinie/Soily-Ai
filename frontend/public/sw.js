@@ -1,4 +1,4 @@
-const CACHE_NAME = "soily-shell-v3";
+const CACHE_NAME = "soily-shell-v4";
 const SHELL_URLS = ["/", "/login", "/plots/new", "/privacy", "/consent", "/partner", "/admin/spend", "/ops", "/orgs", "/learning", "/manifest.json", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -24,8 +24,11 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  // Cache-first for immutable Next static assets & icons (fast low-bandwidth repeat loads)
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  // Cache-first only for hashed production static assets & icons (never dev/HMR chunks)
+  if (
+    (url.pathname.startsWith("/_next/static/") && !url.pathname.includes("webpack") && !url.pathname.includes("hot-update")) ||
+    url.pathname.startsWith("/icons/")
+  ) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>

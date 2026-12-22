@@ -1,37 +1,44 @@
 "use client";
 
-import { CloudRain, FlaskConical, MapPin, Sprout, Wheat, X } from "lucide-react";
+import { CloudRain, FlaskConical, MapPin, Sprout, Wheat } from "lucide-react";
+import { useApp } from "@/components/AppContext";
 import type { ArtifactTabId } from "@/components/chat/InlineArtifactCard";
 
 interface ArtifactPanelProps {
   activeTab: ArtifactTabId;
   onTabChange: (tab: ArtifactTabId) => void;
-  onClose: () => void;
+  rightSlot?: React.ReactNode;
   children: React.ReactNode;
 }
-
-const TABS: Array<{ id: ArtifactTabId; label: string; icon: typeof MapPin }> = [
-  { id: "map", label: "Plot", icon: MapPin },
-  { id: "soil", label: "Soil", icon: FlaskConical },
-  { id: "plan", label: "Plan", icon: Sprout },
-  { id: "watch", label: "Watch", icon: CloudRain },
-  { id: "harvest", label: "Harvest", icon: Wheat },
-];
 
 export function ArtifactPanel({
   activeTab,
   onTabChange,
-  onClose,
+  rightSlot,
   children,
 }: ArtifactPanelProps) {
+  const { dict } = useApp();
+
+  const tabs: Array<{ id: ArtifactTabId; label: string; icon: typeof Sprout }> = [
+    { id: "plan", label: dict.plan.title, icon: Sprout },
+    { id: "soil", label: dict.snapshot.title, icon: FlaskConical },
+    { id: "watch", label: dict.watch.alertsTitle.split(" ")[0] || "Watch", icon: CloudRain },
+    { id: "harvest", label: dict.home.harvestShort, icon: Wheat },
+    { id: "map", label: "Plot & Map", icon: MapPin },
+  ];
+
   return (
     <div
       className="flex h-full w-full flex-col"
-      style={{ backgroundColor: "var(--bg-elevated)", color: "var(--text-primary)" }}
+      style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
     >
-      <div className="flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3">
-        <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto no-scrollbar">
-          {TABS.map((t) => {
+      {/* Single clean horizontal navigation bar (no duplicate tabs!) */}
+      <div
+        className="flex min-h-[54px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 sm:px-6"
+        style={{ backgroundColor: "var(--bg-elevated)" }}
+      >
+        <div className="flex min-w-0 items-center gap-1 overflow-x-auto no-scrollbar py-1.5">
+          {tabs.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
             return (
@@ -40,31 +47,27 @@ export function ArtifactPanel({
                 type="button"
                 data-testid={`artifact-tab-${t.id}`}
                 onClick={() => onTabChange(t.id)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl px-3.5 text-[13.5px] font-medium transition"
                 style={
                   active
-                    ? { backgroundColor: "var(--bg-active)", color: "var(--text-primary)" }
+                    ? { backgroundColor: "var(--accent-soft)", color: "var(--accent)", fontWeight: 600 }
                     : { color: "var(--text-secondary)" }
                 }
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{t.label}</span>
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="whitespace-nowrap">{t.label}</span>
               </button>
             );
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close panel"
-          className="btn-ghost flex h-8 w-8 shrink-0 items-center justify-center"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        {rightSlot && <div className="hidden sm:flex shrink-0 items-center gap-2">{rightSlot}</div>}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
+      {/* Spacious, container-responsive primary stage */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-7 py-6 pb-24 [container-type:inline-size]">
+        <div className="mx-auto w-full max-w-5xl">{children}</div>
+      </div>
     </div>
   );
 }

@@ -357,5 +357,26 @@
     "languagesTitle": "Configured Languages (config/languages.json)",
     "alertsTitle": "Team Alerts",
     "noAlerts": "No active alerts."
+  },
+  "roleUi": {
+    "askAiBtn": "Ask Soilly",
+    "askAiVoiceHint": "Voice or text",
+    "requestVisit": "Request Agent Visit",
+    "visitRequested": "Visit requested",
+    "phAcidic": "Acidic soil — ask DA about lime",
+    "phBalanced": "Balanced — good for most crops",
+    "phAlkaline": "Alkaline soil",
+    "ocLow": "Low organic matter — add compost",
+    "ocGood": "Moderate to good organic matter",
+    "soilDetailsToggle": "Show measurements",
+    "rainLow": "Drier than normal for this stage",
+    "rainNormal": "Rainfall is within normal range",
+    "rainHigh": "Heavier rain than normal",
+    "vegCloudy": "Cloudy sky — checking again next pass",
+    "vegLow": "Lower greenness than nearby plots",
+    "vegGood": "Healthy crop greenness",
+    "actionCenterTitle": "Recommended This Season",
+    "farmerToolsLabel": "My Account & Sharing",
+    "agentToolsLabel": "Agent & Cooperative Tools"
   }
 }

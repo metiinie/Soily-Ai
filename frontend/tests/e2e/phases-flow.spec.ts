@@ -1,16 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-test("Phases 2-7 E2E: Artifacts, Learning, Consent Center grant/revoke, Lender portal & Ops on 360px", async ({
+test("Phases 2-7 E2E: Role-adaptive plot tabs, Learning, Consent Center grant/revoke, Lender portal & Ops on 360px", async ({
   page,
 }) => {
   await page.goto("/login");
   await page.getByTestId("demo-farmer-btn").click();
   await page.waitForURL("/");
 
-  await page.getByTestId("home-open-latest-plot").click();
-  await page.waitForURL(/\/plots\/[^/]+$/);
-
-  await page.getByTestId("inline-artifact-plan").click();
   await expect(page.getByTestId("season-plan-card")).toBeVisible();
   await expect(page.getByTestId("plan-yield-estimate")).toBeVisible();
   await expect(page.getByTestId("plan-profit-estimate")).toBeVisible();

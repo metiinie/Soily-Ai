@@ -57,39 +57,39 @@ export function InlineArtifactCard({
   return (
     <div
       data-testid={testId}
-      className="group flex items-center justify-between gap-2.5 rounded-2xl border border-[var(--border-subtle)] px-3.5 py-2.5 hover:border-[var(--border-strong)] transition"
+      className="group flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] px-4 py-3.5 hover:border-[var(--border-strong)] transition"
       style={{ backgroundColor: "var(--bg-elevated)" }}
     >
       <button
         type="button"
         onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        className="flex min-w-0 flex-1 items-center gap-3.5 text-left"
       >
         <span
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
-          style={{ backgroundColor: "var(--bg-subtle)", color: "var(--accent)" }}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+          style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
         >
-          <Icon className="h-4 w-4" />
+          <Icon className="h-5 w-5" />
         </span>
-        <div className="min-w-0 flex-1 leading-snug">
+        <div className="min-w-0 flex-1 leading-snug space-y-0.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate text-[13px] font-medium text-[var(--text-primary)]">
+            <span className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
               {title}
             </span>
             {badge && (
               <span
-                className="rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                className="rounded-full px-2 py-0.5 text-[11px] font-medium"
                 style={badgeColors}
               >
                 {badge}
               </span>
             )}
           </div>
-          <p className="truncate text-[12px] text-[var(--text-secondary)] tabular-nums">
+          <p className="truncate text-[13px] text-[var(--text-secondary)] tabular-nums">
             {subtitle}
           </p>
           {meta && (
-            <p className="truncate text-[11px] text-[var(--text-muted)] tabular-nums">{meta}</p>
+            <p className="truncate text-[12px] text-[var(--text-muted)] tabular-nums">{meta}</p>
           )}
         </div>
       </button>
