@@ -639,6 +639,9 @@ export function PlotWorkspace({ plotId: id, defaultTab = "plan" }: PlotWorkspace
             setHarvests((prev) => [h, ...prev]);
             if (summary) setHarvestSummary(summary);
             setActiveTab("harvest");
+            if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1024px)").matches) {
+              setAiOpen(false);
+            }
             showToast(dict.harvest.saved);
           }}
         />
@@ -652,6 +655,9 @@ export function PlotWorkspace({ plotId: id, defaultTab = "plan" }: PlotWorkspace
           onSaved={(act) => {
             setActivities((prev) => [act, ...prev]);
             setActiveTab("watch");
+            if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1024px)").matches) {
+              setAiOpen(false);
+            }
             showToast("Activity logged.");
           }}
         />

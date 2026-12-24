@@ -33,11 +33,14 @@ jobs:
           npm run build
           npm test
 
-      - name: Rehearse backup & restore + run load test
+      - name: Rehearse backup & restore (plain + encrypted clean checkout) & run load test
         working-directory: backend
         run: |
-          SOILY_BACKUP_DIR=/tmp/soily-ci-backups npm run backup
+          SOILY_DATA_DIR=/tmp/soily-ci-src node -e 'import("./dist/data/sqlite-repo.js").then((m) => m.findLocalUserByEmail("farmer@soily.demo"))'
+          SOILY_DATA_DIR=/tmp/soily-ci-src SOILY_BACKUP_DIR=/tmp/soily-ci-backups npm run backup
           SOILY_BACKUP_DIR=/tmp/soily-ci-backups npm run restore -- --to /tmp/soily-ci-restored
+          SOILY_DATA_DIR=/tmp/soily-ci-src SOILY_BACKUP_DIR=/tmp/soily-ci-backups-enc SOILY_BACKUP_ENCRYPTION_KEY="ci-rehearsal-backup-key-2026" npm run backup
+          SOILY_BACKUP_DIR=/tmp/soily-ci-backups-enc SOILY_BACKUP_ENCRYPTION_KEY="ci-rehearsal-backup-key-2026" npm run restore -- --to /tmp/soily-ci-restored-enc
           npm run load-test
 
       - name: Smoke test live backend server

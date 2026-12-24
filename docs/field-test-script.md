@@ -40,16 +40,18 @@ Use each speaker for 4–5 prompts from the list below so you cover both **regis
 
 Run this **individually with 3 DAs** on a mobile phone (360px screen, mobile data). Give minimal instructions and observe where they hesitate; only intervene if stuck for >30 seconds.
 
-### Timed Script (10 Minutes Total per Agent)
+### Timed Script (~10-Minute Rehearsal Target per Agent)
+
+> Note: `10 minutes` is a rehearsal pacing target to spot mobile UX friction, not a release guarantee. Include consent, sample-data limitations, offline draft recovery, and escalation handling during DA training.
 
 | Time | Step | What the Agent Does | What to Observe |
 |---|---|---|---|
 | **0:00–1:00** | **Sign in & Language** | Open Soilly, sign in as DA, switch to Amharic (`አማ`) or Afaan Oromo (`OM`). | Can they find the language toggle and **Register New Plot** button immediately? |
-| **1:00–3:00** | **Step 1: Farmer & Consent** | Enter farmer name & kebele/woreda, read the consent aloud to a role-play farmer, check consent. | Is the consent wording clear to read aloud? Any confusion on new vs. existing farmer? |
-| **3:00–5:00** | **Step 2: Location & Size** | Tap **Use my location** or drop a pin / draw boundary corners, verify area (ha). | Does GPS lock or map tapping feel easy outdoors? Does area in hectares look realistic? |
-| **5:00–7:00** | **Step 3: Photo & 3 Answers** | Take one soil surface photo (watch compression), record voice or type answers for last crop, inputs, problems, then tap **Save Plot & Get Soil Snapshot**. | Does photo compression work quickly on mobile? Is mic tap/stop obvious? |
-| **7:00–9:00** | **Soil Snapshot & Season Plan** | Check Soil Snapshot values + confidence badges + photo cues; check **Demo guidance, not validated** banner and Season Plan (`tef` / `wheat`). | Do they understand `low`/`medium`/`high` confidence? Do they notice the unvalidated demo banner? |
-| **9:00–10:00** | **Ask Why? & Harvest Analytics** | Tap **Ask Why**, ask 1 voice question (or tap **What did my past harvest show?**), tap **Listen** on the answer; glance at **Record Harvest** (quintals, ETB, and **Plot Harvest Analytics**). | Does TTS play clearly? Do quintal, ETB, and analytics-only fields make sense right away? |
+| **1:00–3:00** | **Step 1: Farmer & Consent** | Enter farmer name & kebele/woreda, read the consent aloud to a role-play farmer, check consent (and keep partner org consent unchecked unless explicitly approved). | Is the consent wording clear to read aloud? Any confusion on new vs. existing farmer? |
+| **3:00–5:00** | **Step 2: Location & Size** | Tap **Use my location** or drop a pin / draw boundary corners, verify area (ha), or enter manual Lat/Lon fallback. | Does GPS lock, map tapping, or manual Lat/Lon entry feel easy outdoors? Does area in hectares look realistic? |
+| **5:00–7:00** | **Step 3: Photo & 3 Answers (Online + Offline)** | Take one soil surface photo (watch compression), record voice or type answers for last crop, inputs, problems, test offline save + reconnect sync once, then tap **Save Plot & Get Soil Snapshot**. | Does photo compression work quickly on mobile? Does offline draft recover cleanly after toggling airplane mode off without duplicates? |
+| **7:00–9:00** | **Soil Snapshot & Season Plan** | Check Soil Snapshot values + confidence badges + photo cues; check **Demo guidance, not validated** banner and Season Plan (`tef` / `wheat`). | Do they understand `low`/`medium`/`high` confidence? Do they know sample guidance must **not** be treated as validated prescription advice? |
+| **9:00–10:00** | **Ask Why?, Harvest & Escalation** | Tap **Ask Why**, ask 1 question, glance at **Record Harvest** (quintals, ETB, analytics-only note), and explain how to escalate a sync failure or farmer consent withdrawal. | Does explanation + analytics make sense, and can the DA state the Pilot Lead escalation & withdrawal workflow? |
 
 ---
 
@@ -65,15 +67,15 @@ Run this **individually with 3 DAs** on a mobile phone (360px screen, mobile dat
 *\*STT Accuracy: **3** = exact or minor spelling diff, meaning 100% preserved; **2** = understandable with small fixes; **1** = unusable / wrong crop or meaning.*  
 *\*\*TTS Clarity (if tested): **3** = natural & easy to understand; **2** = robotic but understandable; **1** = hard to follow.*
 
-### 2. Agent 10-Minute Walkthrough Score Sheet
+### 2. Agent Walkthrough & Offline/Escalation Score Sheet
 
-| Agent | Lang Tested | Completed Full Flow? (`Y/N`) | Total Time (min) | Map / GPS Smooth? (1–5) | Voice / Photo Smooth? (1–5) | Understood Confidence & Demo Banner? (`Y/N`) | Top 2 Friction Points Observed |
-|---|---|---|---|---|---|---|---|
-| DA 1 | | | | | | | |
-| DA 2 | | | | | | | |
-| DA 3 | | | | | | | |
+| Agent | Lang Tested | Completed Full Flow? (`Y/N`) | Total Time (min) | Map / Offline Sync Recovery Smooth? (`Y/N`) | Explained Consent, Sample Lock & Escalation? (`Y/N`) | Top 2 Friction Points Observed |
+|---|---|---|---|---|---|---|
+| DA 1 | | | | | | |
+| DA 2 | | | | | | |
+| DA 3 | | | | | | |
 
 ### 3. Go / Fix Decision Before Launching Pilot
-- **STT Ready:** Average STT Accuracy **≥ 2.3 / 3** across both languages, and key terms (`tef`, `wheat`, `NPS`, `Urea`, `compost`) recognized or easily fixed with quick-text chips.
-- **Agent Flow Ready:** At least **2 of 3 DAs** complete registration + snapshot + plan in **≤ 10 minutes** without help, and all 3 clearly explain the confidence levels and demo banner.
-- **If below target:** Fix UI wording, add quick-tap word/crop chips alongside voice, or adjust audio prompt guidance before onboarding the 10–20 pilot farmers.
+- **STT Ready (Draft Benchmark):** Average STT Accuracy **>= 2.3 / 3** across both languages is a planning draft threshold (confirm final rubric/threshold with reviewers before field scoring), and key terms (`tef`, `wheat`, `NPS`, `Urea`, `compost`) recognized or easily fixed with quick-text chips.
+- **Agent Flow Ready:** **Every participating DA** completes consent read-aloud, registration, offline draft recovery, snapshot/plan comprehension, and escalation check cleanly on a real mobile device without unassisted blocks (using ~10 minutes as a rehearsal target).
+- **If below target:** Fix UI wording, add quick-tap word/crop chips alongside voice, re-train DAs, or adjust audio prompt guidance before onboarding any pilot farmers.

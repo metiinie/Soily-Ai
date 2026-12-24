@@ -171,16 +171,22 @@ export async function handleApiRequest(req: Request): Promise<Response> {
 
   if (pathname === "/health" && method === "GET") {
     const rulesMeta = getRulesMetadata();
+    const envName = process.env.SOILY_ENV || process.env.NODE_ENV || "development";
+    const isProduction = envName === "production";
     return jsonRes({
       ok: true,
-      env: process.env.SOILY_ENV || process.env.NODE_ENV || "development",
+      env: envName,
       database: "sqlite",
-      zeroKeyMode: true,
       rulesValidated: rulesMeta.validated,
       rulesVersion: rulesMeta.rules_version,
-      rulesSourceSystem: rulesMeta.source_system,
       uptimeSec: Math.round(process.uptime()),
-      usageCaps: getUsageCapsStatus(),
+      ...(isProduction
+        ? {}
+        : {
+            zeroKeyMode: true,
+            rulesSourceSystem: rulesMeta.source_system,
+            usageCaps: getUsageCapsStatus(),
+          }),
     });
   }
 

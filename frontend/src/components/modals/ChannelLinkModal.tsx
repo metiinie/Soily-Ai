@@ -64,7 +64,7 @@ export function ChannelLinkModal({ plot, links, onClose, onUpdated }: ChannelLin
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4">
       <button type="button" onClick={onClose} className="fixed inset-0 bg-black/40 backdrop-blur-[2px]" aria-label="Close modal" />
       <div
         className="relative z-10 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] shadow-2xl overflow-hidden animate-slide-up-sheet sm:animate-fade-up"
