@@ -10,7 +10,8 @@
     "test:watch": "vitest",
     "backup": "node --env-file-if-exists=.env scripts/backup-db.mjs",
     "restore": "node --env-file-if-exists=.env scripts/restore-db.mjs",
-    "load-test": "node scripts/load-test.mjs"
+    "load-test": "node scripts/load-test.mjs",
+    "prov01:smoke": "node --env-file-if-exists=.env scripts/prov01-smoke.mjs"
   },
   "dependencies": {
     "zod": "^3.24.2"

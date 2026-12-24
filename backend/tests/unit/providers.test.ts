@@ -195,12 +195,14 @@ describe("Providers & domain helpers", () => {
 
     process.env.LLM_PROVIDER = "openai";
     process.env.OPENAI_API_KEY = "test-openai-key";
+    let attempts = 0;
     globalThis.fetch = vi.fn(async () => {
+      attempts += 1;
       throw new Error("Network timeout");
     }) as unknown as typeof fetch;
 
     const llm = createLlmProvider();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const reply = await llm.explainPlot({
         plot: {
           id: "p-inj",
@@ -225,6 +227,8 @@ describe("Providers & domain helpers", () => {
     const telemetry = getProviderTelemetryReport();
     const bucket = telemetry.find((b) => b.category === "llm" && b.provider === "openai-llm");
     expect(bucket?.status).toBe("down");
+    expect(bucket?.calls).toBe(3); // 4th call skipped primary immediately via circuit breaker
+    expect(attempts).toBe(6); // 3 calls * (1 primary + 1 retry), 4th skipped
     expect(getTeamAlerts().some((a) => a.severity === "critical")).toBe(true);
   });
 });

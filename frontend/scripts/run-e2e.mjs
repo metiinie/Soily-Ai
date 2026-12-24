@@ -31,6 +31,7 @@ const sharedEnv = {
   PORT: String(backendPort),
   CORS_ORIGIN: frontendUrl,
   BACKEND_URL: backendUrl,
+  SOILY_BACKEND_URL: backendUrl,
   PLAYWRIGHT_BASE_URL: frontendUrl,
   SOILY_DATA_DIR: tmpDataDir,
   RATE_LIMIT_DISABLED: "true",

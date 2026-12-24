@@ -17,6 +17,7 @@ interface ProviderBucket {
   calls: number;
   failures: number;
   consecutiveFailures: number;
+  disabledUntilMs: number;
   latenciesMs: number[];
   lastError: string | null;
   lastStatus: "healthy" | "degraded" | "down";
@@ -89,6 +90,7 @@ export function recordProviderMetric(params: {
       calls: 0,
       failures: 0,
       consecutiveFailures: 0,
+      disabledUntilMs: 0,
       latenciesMs: [],
       lastError: null,
       lastStatus: "healthy",
@@ -104,12 +106,17 @@ export function recordProviderMetric(params: {
 
   if (params.ok) {
     bucket.consecutiveFailures = 0;
+    bucket.disabledUntilMs = 0;
     bucket.lastStatus = "healthy";
   } else {
     bucket.failures += 1;
     bucket.consecutiveFailures += 1;
     bucket.lastError = params.errorMessage || "Unknown error";
     bucket.lastStatus = bucket.consecutiveFailures >= 3 ? "down" : "degraded";
+    if (bucket.consecutiveFailures >= 3) {
+      const cooldownMs = Number(process.env.PROVIDER_CIRCUIT_COOLDOWN_MS || 5 * 60_000);
+      bucket.disabledUntilMs = Date.now() + (Number.isFinite(cooldownMs) && cooldownMs > 0 ? cooldownMs : 300_000);
+    }
     if (bucket.consecutiveFailures === 3) {
       emitTeamAlert(
         "critical",
@@ -127,6 +134,20 @@ export async function withProviderResilience<T>(params: {
   fallbackFn?: (err: unknown) => Promise<T> | T;
   retries?: number;
 }): Promise<T> {
+  const key = `${params.category}:${params.provider}`;
+  const existingBucket = providerMetrics.get(key);
+  if (existingBucket && existingBucket.disabledUntilMs > Date.now()) {
+    const circuitErr = `Provider ${key} temporarily disabled after repeated failures (${existingBucket.lastError || "circuit open"})`;
+    if (params.fallbackFn) {
+      logStructured("warn", "provider.circuit_open_fallback", {
+        category: params.category,
+        provider: params.provider,
+      });
+      return await params.fallbackFn(new Error(circuitErr));
+    }
+    throw new Error(circuitErr);
+  }
+
   const start = Date.now();
   const attempts = Math.max(1, (params.retries ?? 1) + 1);
   const run = await runSafeJobWithRetry(
