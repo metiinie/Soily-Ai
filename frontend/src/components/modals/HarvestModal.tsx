@@ -4,7 +4,13 @@ import { useState } from "react";
 import { Check, CloudOff, X } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { VoiceOrTextInput } from "@/components/ui/VoiceOrTextInput";
-import { enqueueHarvestDraft, isLikelyNetworkError } from "@/lib/offline-sync";
+import {
+  clearActiveDraftId,
+  enqueueHarvestDraft,
+  getOrCreateActiveDraftId,
+  isAmbiguousGatewayStatus,
+  isLikelyNetworkError,
+} from "@/lib/offline-sync";
 import type { HarvestRecord, Plot, PlotHarvestSummary, Season, SeasonPlan } from "@/lib/types";
 
 interface HarvestModalProps {
@@ -37,10 +43,8 @@ export function HarvestModal({ plot, plan, onClose, onSaved }: HarvestModalProps
       return;
     }
     const est = estYieldQ.trim() ? parseFloat(estYieldQ) : null;
-    const clientDraftId =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `hv-${Date.now()}`;
+    const draftScopeKey = `harvest:${plot.id}`;
+    const clientDraftId = getOrCreateActiveDraftId(draftScopeKey);
     const body = {
       client_draft_id: clientDraftId,
       season,
@@ -52,13 +56,37 @@ export function HarvestModal({ plot, plan, onClose, onSaved }: HarvestModalProps
       estimated_yield_quintal: est !== null && !Number.isNaN(est) ? est : null,
     };
 
+    const queueOffline = async (opts?: { initialStatus?: "pending" | "failed"; lastError?: string }) => {
+      try {
+        await enqueueHarvestDraft({ plot_id: plot.id, plot_name: plot.name, ...body }, opts);
+        clearActiveDraftId(draftScopeKey);
+        setSavedOffline(true);
+      } catch (storageErr) {
+        setError(
+          storageErr instanceof Error
+            ? storageErr.message
+            : "Could not store offline harvest draft — free device storage or retry online."
+        );
+      }
+    };
+
     setSaving(true);
     try {
       const res = await fetch(`/api/plots/${plot.id}/harvest`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-idempotency-key": clientDraftId,
+        },
         body: JSON.stringify(body),
       });
+      if (isAmbiguousGatewayStatus(res.status)) {
+        await queueOffline({
+          initialStatus: "failed",
+          lastError: `Gateway timeout/error (${res.status}) — saved for safe retry`,
+        });
+        return;
+      }
       const data = (await res.json()) as {
         harvest?: HarvestRecord;
         harvest_summary?: PlotHarvestSummary;
@@ -68,14 +96,14 @@ export function HarvestModal({ plot, plan, onClose, onSaved }: HarvestModalProps
         setError(data.error || "Could not save harvest.");
         return;
       }
+      clearActiveDraftId(draftScopeKey);
       onSaved(data.harvest, data.harvest_summary);
       onClose();
     } catch (err) {
       if (isLikelyNetworkError(err)) {
-        enqueueHarvestDraft({ plot_id: plot.id, plot_name: plot.name, ...body });
-        setSavedOffline(true);
+        await queueOffline();
       } else {
-        setError("Network error.");
+        setError("Network error. Retry will safely reuse the same submission ID.");
       }
     } finally {
       setSaving(false);

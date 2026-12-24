@@ -213,9 +213,19 @@ export function ArtifactPlanTab({
                 <p className="text-[13.5px] font-medium" style={{ color: "var(--text-secondary)" }}>
                   {dict.learning.yieldEstimateTitle}
                 </p>
-                {plan.yield_estimate && <ConfidenceDot level={plan.yield_estimate.confidence} />}
+                {plan.validated && plan.yield_estimate && (
+                  <ConfidenceDot level={plan.yield_estimate.confidence} />
+                )}
               </div>
-              {plan.yield_estimate ? (
+              {!plan.validated ? (
+                <p
+                  data-testid="plan-yield-withheld"
+                  className="text-[13.5px] leading-relaxed"
+                  style={{ color: "var(--warn)" }}
+                >
+                  Withheld — sample/unvalidated rules mode. No numeric yield prescription shown.
+                </p>
+              ) : plan.yield_estimate ? (
                 <>
                   <p
                     className="text-[28px] sm:text-[32px] font-semibold tabular-nums leading-tight"
@@ -246,9 +256,19 @@ export function ArtifactPlanTab({
                 <p className="text-[13.5px] font-medium" style={{ color: "var(--text-secondary)" }}>
                   {dict.learning.profitEstimateTitle}
                 </p>
-                {plan.profit_estimate && <ConfidenceDot level={plan.profit_estimate.confidence} />}
+                {plan.validated && plan.profit_estimate && (
+                  <ConfidenceDot level={plan.profit_estimate.confidence} />
+                )}
               </div>
-              {plan.profit_estimate?.profit_range_etb ? (
+              {!plan.validated ? (
+                <p
+                  data-testid="plan-profit-withheld"
+                  className="text-[13.5px] leading-relaxed"
+                  style={{ color: "var(--warn)" }}
+                >
+                  Withheld — requires validated agronomy rules & farmer harvest history.
+                </p>
+              ) : plan.profit_estimate?.profit_range_etb ? (
                 <>
                   <p
                     className="text-[26px] sm:text-[30px] font-semibold tabular-nums leading-tight"
@@ -274,9 +294,20 @@ export function ArtifactPlanTab({
 
           {/* Action Plan Recommendations */}
           <section className="space-y-3">
-            <h3 className="text-[17px] font-semibold px-1" style={{ color: "var(--text-primary)" }}>
-              {dict.roleUi.actionCenterTitle}
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <h3 className="text-[17px] font-semibold" style={{ color: "var(--text-primary)" }}>
+                {dict.roleUi.actionCenterTitle}
+              </h3>
+              {!plan.validated && (
+                <span
+                  data-testid="plan-sample-warning"
+                  className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                  style={{ backgroundColor: "var(--warn-soft)", color: "var(--warn)" }}
+                >
+                  {dict.app.demoBanner}
+                </span>
+              )}
+            </div>
             <div className="grid grid-cols-1 gap-3">
               {plan.recommendations.map((rec, idx) => (
                 <div key={rec.rule_id} className="surface-panel p-5 space-y-2.5">

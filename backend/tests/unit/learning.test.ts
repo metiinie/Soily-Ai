@@ -187,28 +187,97 @@ describe("Phase 5 Honest Learning with Uncertainty", () => {
     expect(tefEval?.gate_met).toBe(false);
     expect(tefEval?.eligible_to_ship).toBe(false);
 
-    // 2. Plan generation stays on baseline, includes ranges, history summary & logs prediction
+    // 2. Unvalidated sample rules withhold numeric yield & profit estimates in plan endpoint
     const plotId = SEED_PLOTS[0].id;
-    const planRes = await handleApiRequest(
+    const samplePlanRes = await handleApiRequest(
       new Request(`http://127.0.0.1:4000/api/plots/${plotId}/plan`, {
         method: "POST",
         headers: { "Content-Type": "application/json", cookie },
         body: JSON.stringify({ season: "Meher", year: 2026, language: "en" }),
       })
     );
-    expect(planRes.status).toBe(201);
-    const planJson = (await planRes.json()) as {
+    expect(samplePlanRes.status).toBe(201);
+    const samplePlanJson = (await samplePlanRes.json()) as {
+      plan: SeasonPlan;
+      prediction: unknown;
+      yield_withheld_reason: string | null;
+    };
+    expect(samplePlanJson.plan.validated).toBe(false);
+    expect(samplePlanJson.plan.yield_estimate).toBeNull();
+    expect(samplePlanJson.plan.profit_estimate).toBeNull();
+    expect(samplePlanJson.prediction).toBeNull();
+    expect(samplePlanJson.yield_withheld_reason).toBe("rules_unvalidated_sample_mode");
+
+    // 2b. Validated rules allow baseline yield/profit estimates & prediction logging
+    const rulesTmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "soily-val-rules-"));
+    const rulesFile = path.join(rulesTmpDir, "validated_rules.json");
+    await fs.writeFile(
+      rulesFile,
+      JSON.stringify({
+        rules_version: "2026.1-hafas",
+        validated: true,
+        source_system: "HaFAS",
+        source_note: "Validated test rules for learning harness integration verification.",
+        crops: [
+          {
+            crop: "tef",
+            status: "VALIDATED",
+            display_names: { en: "Tef", am: "ጤፍ", om: "Xaafii" },
+            suitability: {
+              ph_ideal_min: 5.5,
+              ph_ideal_max: 7.5,
+              ph_tolerable_min: 5.0,
+              ph_tolerable_max: 8.0,
+              preferred_textures: ["Clay", "Clay Loam", "Vertisol", "Loam"],
+              oc_min_g_kg: 10,
+            },
+            rules: [
+              {
+                rule_id: "HAFAS-TEF-01",
+                status: "VALIDATED",
+                condition: "always",
+                text: "Validated HaFAS tef seedbed guidance.",
+                reason_template: "Soil pH {ph} on {area_ha} ha.",
+              },
+            ],
+          },
+        ],
+      }),
+      "utf-8"
+    );
+    const prevRulesPath = process.env.SOILY_RULES_PATH;
+    process.env.SOILY_RULES_PATH = rulesFile;
+
+    let planJson: {
       plan: SeasonPlan;
       prediction: { id: string; model_version: string; yield_range_q: [number, number] };
     };
-    expect(planJson.plan.yield_estimate?.model_version).toBe(BASELINE_MODEL_VERSION);
-    expect(planJson.plan.yield_estimate?.is_baseline).toBe(true);
-    expect(planJson.plan.yield_estimate?.yield_range_q[1]).toBeGreaterThanOrEqual(
-      planJson.plan.yield_estimate!.yield_range_q[0]
-    );
-    expect(planJson.plan.profit_estimate?.profit_range_etb).not.toBeNull();
-    expect(planJson.plan.history_summary?.last_season_outcome).not.toBeNull();
-    expect(planJson.prediction.model_version).toBe(BASELINE_MODEL_VERSION);
+    try {
+      const planRes = await handleApiRequest(
+        new Request(`http://127.0.0.1:4000/api/plots/${plotId}/plan`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", cookie },
+          body: JSON.stringify({ season: "Meher", year: 2026, language: "en" }),
+        })
+      );
+      expect(planRes.status).toBe(201);
+      planJson = (await planRes.json()) as {
+        plan: SeasonPlan;
+        prediction: { id: string; model_version: string; yield_range_q: [number, number] };
+      };
+      expect(planJson.plan.yield_estimate?.model_version).toBe(BASELINE_MODEL_VERSION);
+      expect(planJson.plan.yield_estimate?.is_baseline).toBe(true);
+      expect(planJson.plan.yield_estimate?.yield_range_q[1]).toBeGreaterThanOrEqual(
+        planJson.plan.yield_estimate!.yield_range_q[0]
+      );
+      expect(planJson.plan.profit_estimate?.profit_range_etb).not.toBeNull();
+      expect(planJson.plan.history_summary?.last_season_outcome).not.toBeNull();
+      expect(planJson.prediction.model_version).toBe(BASELINE_MODEL_VERSION);
+    } finally {
+      if (prevRulesPath === undefined) delete process.env.SOILY_RULES_PATH;
+      else process.env.SOILY_RULES_PATH = prevRulesPath;
+      await fs.rm(rulesTmpDir, { recursive: true, force: true });
+    }
 
     // 3. Re-generating next season plan flags recommendations tried before
     const secondPlanRes = await handleApiRequest(

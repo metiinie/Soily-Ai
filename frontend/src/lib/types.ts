@@ -22,6 +22,9 @@ export interface ConsentGrant {
   scopes: ConsentScope[];
   consent_language: Language;
   consent_text: string;
+  consent_version?: string;
+  consent_purpose?: string;
+  consent_actor?: string;
   granted_at: string;
   expires_at: string;
   revoked_at: string | null;
@@ -100,6 +103,14 @@ export interface Farmer {
   name: string;
   village_or_woreda: string;
   consent_at: string;
+  consent_version?: string;
+  consent_purpose?: string;
+  consent_actor?: string;
+  org_id?: string | null;
+  org_consent_at?: string | null;
+  org_consent_version?: string | null;
+  org_consent_purpose?: string | null;
+  org_consent_actor?: string | null;
   created_at: string;
 }
 

@@ -40,10 +40,10 @@ export default function HomePage() {
   }, [router]);
 
   useEffect(() => {
-    setDrafts(listOfflineDrafts());
+    void listOfflineDrafts().then(setDrafts);
     void loadPlots();
     const onDraftsChanged = () => {
-      setDrafts(listOfflineDrafts());
+      void listOfflineDrafts().then(setDrafts);
       void loadPlots();
     };
     window.addEventListener("soily-drafts-changed", onDraftsChanged);
@@ -107,7 +107,7 @@ export default function HomePage() {
                   type="button"
                   onClick={async () => {
                     await syncNow();
-                    setDrafts(listOfflineDrafts());
+                    setDrafts(await listOfflineDrafts());
                     await loadPlots();
                   }}
                   disabled={syncingDrafts}

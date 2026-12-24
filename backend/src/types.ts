@@ -27,6 +27,9 @@ export interface ConsentGrant {
   scopes: ConsentScope[];
   consent_language: Language;
   consent_text: string;
+  consent_version?: string;
+  consent_purpose?: string;
+  consent_actor?: string;
   granted_at: string;
   expires_at: string;
   revoked_at: string | null;
@@ -132,8 +135,14 @@ export interface Farmer {
   name: string;
   village_or_woreda: string;
   consent_at: string;
+  consent_version?: string;
+  consent_purpose?: string;
+  consent_actor?: string;
   org_id?: string | null;
   org_consent_at?: string | null;
+  org_consent_version?: string | null;
+  org_consent_purpose?: string | null;
+  org_consent_actor?: string | null;
   created_at: string;
 }
 
@@ -683,8 +692,12 @@ export const CreateFarmerSchema = z.object({
   name: z.string().trim().min(2).max(120),
   village_or_woreda: z.string().trim().min(2).max(120),
   consent: z.literal(true),
+  consent_version: z.string().trim().min(1).max(60).optional(),
+  consent_purpose: z.string().trim().min(1).max(160).optional(),
   org_id: z.string().min(1).nullable().optional(),
   org_consent: z.boolean().optional(),
+  org_consent_version: z.string().trim().min(1).max(60).optional(),
+  org_consent_purpose: z.string().trim().min(1).max(160).optional(),
 });
 
 export const CreateOrgSchema = z.object({
@@ -762,4 +775,6 @@ export const CreateConsentGrantSchema = z.object({
   consent_language: z.enum(["en", "am", "om"]).default("en"),
   consent_confirmed: z.literal(true),
   consent_text: z.string().trim().min(5).max(800),
+  consent_version: z.string().trim().min(1).max(60).optional(),
+  consent_purpose: z.string().trim().min(1).max(160).optional(),
 });

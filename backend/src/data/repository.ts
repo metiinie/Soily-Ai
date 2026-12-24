@@ -43,8 +43,14 @@ export interface DataRepository {
       name: string;
       village_or_woreda: string;
       consent_at: string;
+      consent_version?: string;
+      consent_purpose?: string;
+      consent_actor?: string;
       org_id?: string | null;
       org_consent_at?: string | null;
+      org_consent_version?: string | null;
+      org_consent_purpose?: string | null;
+      org_consent_actor?: string | null;
     }
   ): Promise<Farmer>;
   updateFarmer(
@@ -320,6 +326,9 @@ export interface DataRepository {
       scopes: ConsentScope[];
       consent_language: Language;
       consent_text: string;
+      consent_version?: string;
+      consent_purpose?: string;
+      consent_actor?: string;
       expires_at: string;
     }
   ): Promise<ConsentGrant>;
@@ -358,6 +367,54 @@ export interface DataRepository {
 
   updateProfileLanguage(userId: string, language: Language): Promise<void>;
   updateUserRole?(userId: string, role: Role): Promise<void>;
+
+  createPlotAtomic(
+    ownerId: string,
+    input: {
+      idempotency_key?: string;
+      farmer_id?: string;
+      new_farmer?: {
+        name: string;
+        village_or_woreda: string;
+        consent_at: string;
+        consent_version?: string;
+        consent_purpose?: string;
+        consent_actor?: string;
+        org_id?: string | null;
+        org_consent_at?: string | null;
+        org_consent_version?: string | null;
+        org_consent_purpose?: string | null;
+        org_consent_actor?: string | null;
+      };
+      name: string;
+      geometry: PlotGeometry;
+      area_ha: number;
+      last_crop: string;
+      inputs_used: string;
+      problems: string;
+      photo_storage_path?: string;
+      voice_answers?: Array<{
+        question_key: "last_crop" | "inputs_used" | "problems";
+        storage_path?: string;
+        transcript?: string;
+      }>;
+    }
+  ): Promise<{ plot: Plot; deduplicated: boolean }>;
+
+  addHarvestAtomic(
+    ownerId: string,
+    input: {
+      idempotency_key?: string;
+      plot_id: string;
+      season: Season;
+      year: number;
+      crop: string;
+      yield_quintal: number;
+      total_cost_etb: number;
+      price_etb_per_quintal: number;
+      estimated_yield_quintal: number | null;
+    }
+  ): Promise<{ harvest: HarvestRecord; deduplicated: boolean }>;
 
   tryClaimWebhookEvent(channel: ChannelKind, eventId: string): Promise<boolean>;
   findIdempotentResource(ownerId: string, scope: string, key: string): Promise<string | null>;

@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { getRulesMetadata } from "../agronomy/rules-engine";
 import { buildPdfFromLines } from "../reports/season-report";
 import type {
   ConsentGrant,
@@ -175,7 +176,12 @@ export function verifyShareLinkToken(
 }
 
 export function buildFarmerProductionRecordPdf(record: VerifiedProductionRecord): Buffer {
+  const rulesMeta = getRulesMetadata();
+  const safetyLine = rulesMeta.validated
+    ? `Agronomy Rules: ${rulesMeta.source_system} v${rulesMeta.rules_version} (VALIDATED)`
+    : `NOTICE: Sample/unvalidated rules (${rulesMeta.rules_version}) active in app — record reflects farmer history only, NOT official agronomic advice.`;
   const lines: string[] = [
+    safetyLine,
     `Record ID: ${record.record_id}${record.grant_id ? ` (Grant ${record.grant_id})` : ""}`,
     `Farmer: ${record.farmer_name} | Location: ${record.village_or_woreda}`,
     `Granted Scopes: ${record.scopes_included.join(", ")}`,

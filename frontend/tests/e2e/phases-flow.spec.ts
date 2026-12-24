@@ -66,11 +66,11 @@ test("Offline draft queueing -> partial failure retry without duplicate -> reloa
   await page.getByTestId("farmer-mode-new").click();
   await page.getByTestId("farmer-name-input").fill("Offline E2E Farmer");
   await page.getByTestId("village-input").fill("Ada'a");
-  // Explicit consent required: Next stays disabled until checked
+  // Explicit consent required: clicking Next without consent blocks progression & shows error
   const nextBtn = page.getByRole("button", { name: "Next" });
-  await expect(nextBtn).toBeDisabled();
+  await nextBtn.click();
+  await expect(page.getByText("Please check consent to continue.")).toBeVisible();
   await page.getByTestId("consent-checkbox").check();
-  await expect(nextBtn).toBeEnabled();
   await nextBtn.click();
 
   await page.getByTestId("plot-name-input").fill("Offline Synced Tef Plot");
@@ -105,12 +105,15 @@ test("Offline draft queueing -> partial failure retry without duplicate -> reloa
 
   // Retry succeeds cleanly via idempotency key without duplicates
   await page.getByTestId("draft-retry-btn").click();
+  await expect(page.getByTestId("sync-status-bar")).toBeHidden({ timeout: 10_000 });
   await page.unroute("**/api/plots");
 
   // Reload and confirm single persisted plot survives full reload
   await page.reload();
   await page.getByTestId("sidebar-toggle-btn").click();
-  await expect(page.getByText("Offline Synced Tef Plot")).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.locator("aside").getByText("Offline Synced Tef Plot")).toHaveCount(1, {
+    timeout: 10_000,
+  });
 
   // Consent withdrawal removes the newly created farmer cleanly
   await page.goto("/privacy");

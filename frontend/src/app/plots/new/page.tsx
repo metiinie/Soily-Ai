@@ -10,8 +10,12 @@ import { WorkspaceShell } from "@/components/workspace/WorkspaceShell";
 import { compressImageFile } from "@/lib/image-compress";
 import {
   blobToDataUrl,
+  clearActiveDraftId,
   enqueueRegistrationDraft,
+  getOrCreateActiveDraftId,
+  isAmbiguousGatewayStatus,
   isLikelyNetworkError,
+  OFFLINE_PHOTO_RETENTION_DAYS,
 } from "@/lib/offline-sync";
 import type { Farmer, Organization, OrgMemberRole, PlotGeometry } from "@/lib/types";
 
@@ -41,6 +45,7 @@ export default function NewPlotPage() {
 
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [localPhotoConsent, setLocalPhotoConsent] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [photoMeta, setPhotoMeta] = useState<string>("");
 
@@ -139,10 +144,7 @@ export default function NewPlotPage() {
       return;
     }
 
-    const clientDraftId =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `reg-${Date.now()}`;
+    const clientDraftId = getOrCreateActiveDraftId("plot_registration");
     const basePayload = {
       client_draft_id: clientDraftId,
       ...(farmerMode === "existing"
@@ -152,6 +154,8 @@ export default function NewPlotPage() {
               name: farmerName.trim(),
               village_or_woreda: village.trim(),
               consent: true as const,
+              consent_version: "pilot-v1",
+              consent_purpose: "plot_advisory_and_record_keeping",
               ...(selectedOrgId
                 ? { org_id: selectedOrgId, org_consent: orgConsent }
                 : {}),
@@ -164,6 +168,33 @@ export default function NewPlotPage() {
       inputs_used: inputsUsed.trim(),
       problems: problems.trim(),
       voice_answers: voiceAnswers,
+      local_photo_consent: localPhotoConsent,
+    };
+
+    const saveAsOfflineDraft = async (opts?: {
+      status?: "pending" | "failed";
+      lastError?: string;
+    }) => {
+      try {
+        const photoDataUrl =
+          photoBlob && localPhotoConsent ? await blobToDataUrl(photoBlob) : undefined;
+        await enqueueRegistrationDraft(
+          {
+            ...basePayload,
+            ...(photoBlob && !localPhotoConsent ? { photo_omitted_consent: true } : {}),
+            photo_data_url: photoDataUrl,
+          },
+          opts ? { initialStatus: opts.status, lastError: opts.lastError } : undefined
+        );
+        clearActiveDraftId("plot_registration");
+        setSavedOffline(true);
+      } catch (storageErr) {
+        setError(
+          storageErr instanceof Error
+            ? storageErr.message
+            : "Could not save draft to device storage — free browser space or retry online."
+        );
+      }
     };
 
     setSubmitting(true);
@@ -172,36 +203,55 @@ export default function NewPlotPage() {
       if (photoBlob) {
         const form = new FormData();
         form.append("file", photoBlob, "soil-photo.jpg");
-        const upRes = await fetch("/api/media/upload", { method: "POST", body: form });
+        const upRes = await fetch("/api/media/upload", {
+          method: "POST",
+          headers: { "x-idempotency-key": `media:${clientDraftId}` },
+          body: form,
+        });
         if (upRes.ok) {
           const up = (await upRes.json()) as { storage_path: string };
           photoStoragePath = up.storage_path;
+        } else if (isAmbiguousGatewayStatus(upRes.status)) {
+          await saveAsOfflineDraft({
+            status: "failed",
+            lastError: `Upload gateway error (${upRes.status}) — retry queued`,
+          });
+          return;
         }
       }
 
       const res = await fetch("/api/plots", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-idempotency-key": clientDraftId,
+        },
         body: JSON.stringify({
           ...basePayload,
           ...(photoStoragePath ? { photo_storage_path: photoStoragePath } : {}),
         }),
       });
+      if (isAmbiguousGatewayStatus(res.status)) {
+        await saveAsOfflineDraft({
+          status: "failed",
+          lastError: `Gateway timeout/error (${res.status}) — saved for safe retry`,
+        });
+        return;
+      }
       const data = (await res.json()) as { plot?: { id: string }; error?: string };
       if (!res.ok || !data.plot) {
         setError(data.error || "Could not register plot.");
         return;
       }
 
+      clearActiveDraftId("plot_registration");
       window.dispatchEvent(new CustomEvent("soily-plots-changed"));
       router.push(`/plots/${data.plot.id}`);
     } catch (err) {
       if (isLikelyNetworkError(err)) {
-        const photoDataUrl = photoBlob ? await blobToDataUrl(photoBlob) : undefined;
-        enqueueRegistrationDraft({ ...basePayload, photo_data_url: photoDataUrl });
-        setSavedOffline(true);
+        await saveAsOfflineDraft();
       } else {
-        setError("Network error while saving plot.");
+        setError("Network error while saving plot. Your draft ID is preserved if you retry.");
       }
     } finally {
       setSubmitting(false);
@@ -501,8 +551,23 @@ export default function NewPlotPage() {
                 </label>
 
                 {photoPreviewUrl && (
-                  <div data-testid="photo-preview-card" className="overflow-hidden rounded-xl border border-[var(--border-subtle)]">
-                    <img src={photoPreviewUrl} alt="Soil preview" className="h-32 w-full object-cover" />
+                  <div className="space-y-2">
+                    <div data-testid="photo-preview-card" className="overflow-hidden rounded-xl border border-[var(--border-subtle)]">
+                      <img src={photoPreviewUrl} alt="Soil preview" className="h-32 w-full object-cover" />
+                    </div>
+                    <label className="flex items-start gap-2 rounded-xl bg-[var(--bg-subtle)] p-2.5 text-[11.5px] text-[var(--text-secondary)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={localPhotoConsent}
+                        onChange={(e) => setLocalPhotoConsent(e.target.checked)}
+                        data-testid="offline-photo-consent-checkbox"
+                        className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                      />
+                      <span>
+                        Allow keeping this compressed photo on-device if offline (max 1.5 MB; auto-expires after{" "}
+                        {OFFLINE_PHOTO_RETENTION_DAYS} days or upon sync).
+                      </span>
+                    </label>
                   </div>
                 )}
 

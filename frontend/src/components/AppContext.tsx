@@ -9,7 +9,11 @@ import {
   type SupportedLanguageEntry,
   type TranslationDict,
 } from "@/i18n";
-import { listOfflineDrafts, syncOfflineDrafts } from "@/lib/offline-sync";
+import {
+  listOfflineDrafts,
+  subscribeCrossTabDraftUpdates,
+  syncOfflineDrafts,
+} from "@/lib/offline-sync";
 import type { Language, UserProfile } from "@/lib/types";
 
 export interface AppRuntimeConfig {
@@ -77,7 +81,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [theme, setTheme]);
 
   const refreshDraftCount = useCallback(() => {
-    setPendingDraftsCount(listOfflineDrafts().length);
+    void listOfflineDrafts().then((all) => setPendingDraftsCount(all.length));
   }, []);
 
   const syncNow = useCallback(async () => {
@@ -129,11 +133,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     setIsOnline(navigator.onLine);
-    setPendingDraftsCount(listOfflineDrafts().length);
+    refreshDraftCount();
 
     fetch("/api/config", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((c) => {
+      .then(async (c) => {
         if (c) {
           setIsOnline(true);
           setConfig(c as AppRuntimeConfig);
@@ -142,7 +146,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           } catch {
             // Ignore
           }
-          if (listOfflineDrafts().length > 0) {
+          const pending = await listOfflineDrafts();
+          if (pending.length > 0) {
             void syncNow();
           }
         }
@@ -151,16 +156,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     void refreshUser();
 
-    if (navigator.onLine && listOfflineDrafts().length > 0) {
-      void syncNow();
+    if (navigator.onLine) {
+      void listOfflineDrafts().then((pending) => {
+        if (pending.length > 0) void syncNow();
+      });
     }
 
     const onOnline = () => {
       setIsOnline(true);
-      if (listOfflineDrafts().length > 0) void syncNow();
+      void listOfflineDrafts().then((pending) => {
+        if (pending.length > 0) void syncNow();
+      });
     };
     const onOffline = () => setIsOnline(false);
     const onDraftsChanged = () => refreshDraftCount();
+    const unsubCrossTab = subscribeCrossTabDraftUpdates(refreshDraftCount);
     const onError = (ev: ErrorEvent) => {
       if (!ev.message) return;
       fetch("/api/client-errors", {
@@ -178,6 +188,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("soily-drafts-changed", onDraftsChanged);
     window.addEventListener("error", onError);
     return () => {
+      unsubCrossTab();
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("soily-drafts-changed", onDraftsChanged);

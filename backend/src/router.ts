@@ -626,6 +626,9 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           scopes: parsed.data.scopes,
           consent_language: parsed.data.consent_language,
           consent_text: parsed.data.consent_text,
+          consent_version: parsed.data.consent_version || "pilot-v1",
+          consent_purpose: parsed.data.consent_purpose || "partner_read_only_sharing",
+          consent_actor: user.email,
           expires_at: expiresAt,
         });
         await repo.addConsentAuditLog({
@@ -1039,6 +1042,28 @@ export async function handleApiRequest(req: Request): Promise<Response> {
 
   if (pathname === "/api/media/upload" && method === "POST") {
     const formData = await req.formData();
+    const uploadIdemKey = (
+      req.headers.get("x-idempotency-key") ||
+      url.searchParams.get("client_upload_id") ||
+      (typeof formData.get("client_upload_id") === "string"
+        ? String(formData.get("client_upload_id"))
+        : "")
+    ).trim();
+
+    if (uploadIdemKey) {
+      const existingPath = await repo.findIdempotentResource(
+        user.id,
+        "media_upload",
+        uploadIdemKey
+      );
+      if (existingPath) {
+        const existingFile = await repo.readPrivateFile(user.id, existingPath);
+        if (existingFile) {
+          return jsonRes({ storage_path: existingPath, deduplicated: true }, 200, setCookies);
+        }
+      }
+    }
+
     const file = formData.get("file");
     if (!(file instanceof File)) {
       return jsonRes({ error: "Missing file" }, 400, setCookies);
@@ -1053,7 +1078,10 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       buffer,
       file.type || "application/octet-stream"
     );
-    return jsonRes({ storage_path }, 201, setCookies);
+    if (uploadIdemKey) {
+      await repo.saveIdempotentResource(user.id, "media_upload", uploadIdemKey, storage_path);
+    }
+    return jsonRes({ storage_path, deduplicated: false }, 201, setCookies);
   }
 
   if (pathname.startsWith("/api/media/") && method === "GET") {
@@ -1163,85 +1191,62 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       }
       const idempotencyKey =
         parsed.data.client_draft_id || req.headers.get("x-idempotency-key")?.trim() || "";
-      if (idempotencyKey) {
-        const existingPlotId = await repo.findIdempotentResource(
-          user.id,
-          "create_plot",
-          idempotencyKey
-        );
-        if (existingPlotId) {
-          const existingPlot = await repo.getPlot(user.id, existingPlotId);
-          if (existingPlot) {
-            return jsonRes({ plot: existingPlot, deduplicated: true }, 200, setCookies);
-          }
+
+      if (parsed.data.new_farmer?.org_id) {
+        const orgMem = await repo.getOrgMembership(user.id, parsed.data.new_farmer.org_id);
+        if (!orgMem || orgMem.role === "member") {
+          return jsonRes(
+            { error: "Not authorized to assign plots to this organization" },
+            403,
+            setCookies
+          );
         }
       }
 
-      let farmerId = parsed.data.farmer_id;
-      let orgId: string | null | undefined = undefined;
-      if (!farmerId && parsed.data.new_farmer) {
-        if (parsed.data.new_farmer.org_id) {
-          const orgMem = await repo.getOrgMembership(user.id, parsed.data.new_farmer.org_id);
-          if (!orgMem || orgMem.role === "member") {
-            return jsonRes(
-              { error: "Not authorized to assign plots to this organization" },
-              403,
-              setCookies
-            );
-          }
-        }
-        const hasOrgConsent =
-          Boolean(parsed.data.new_farmer.org_id) && parsed.data.new_farmer.org_consent === true;
-        const farmer = await repo.createFarmer(user.id, {
-          name: parsed.data.new_farmer.name,
-          village_or_woreda: parsed.data.new_farmer.village_or_woreda,
-          consent_at: new Date().toISOString(),
-          org_id: parsed.data.new_farmer.org_id ?? null,
-          org_consent_at: hasOrgConsent ? new Date().toISOString() : null,
+      const nowIso = new Date().toISOString();
+      const nf = parsed.data.new_farmer;
+      const hasOrgConsent = Boolean(nf?.org_id && nf.org_consent === true);
+
+      try {
+        const { plot, deduplicated } = await repo.createPlotAtomic(user.id, {
+          ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+          ...(parsed.data.farmer_id ? { farmer_id: parsed.data.farmer_id } : {}),
+          ...(nf
+            ? {
+                new_farmer: {
+                  name: nf.name,
+                  village_or_woreda: nf.village_or_woreda,
+                  consent_at: nowIso,
+                  consent_version: nf.consent_version || "pilot-v1",
+                  consent_purpose: nf.consent_purpose || "plot_advisory_and_record_keeping",
+                  consent_actor: user.email,
+                  org_id: nf.org_id ?? null,
+                  org_consent_at: hasOrgConsent ? nowIso : null,
+                  org_consent_version: hasOrgConsent ? nf.org_consent_version || "pilot-v1" : null,
+                  org_consent_purpose: hasOrgConsent
+                    ? nf.org_consent_purpose || "cooperative_plot_monitoring"
+                    : null,
+                  org_consent_actor: hasOrgConsent ? user.email : null,
+                },
+              }
+            : {}),
+          name: parsed.data.name,
+          geometry: parsed.data.geometry,
+          area_ha: parsed.data.area_ha,
+          last_crop: parsed.data.last_crop,
+          inputs_used: parsed.data.inputs_used,
+          problems: parsed.data.problems,
+          ...(parsed.data.photo_storage_path
+            ? { photo_storage_path: parsed.data.photo_storage_path }
+            : {}),
+          ...(parsed.data.voice_answers ? { voice_answers: parsed.data.voice_answers } : {}),
         });
-        farmerId = farmer.id;
-        orgId = hasOrgConsent ? farmer.org_id ?? null : null;
+        return jsonRes({ plot, deduplicated }, deduplicated ? 200 : 201, setCookies);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Could not create plot";
+        const status = msg.includes("Farmer not found") || msg.includes("Missing farmer") ? 400 : 500;
+        return jsonRes({ error: msg }, status, setCookies);
       }
-      if (!farmerId) return jsonRes({ error: "Missing farmer" }, 400, setCookies);
-
-      const plot = await repo.createPlot(user.id, {
-        farmer_id: farmerId,
-        name: parsed.data.name,
-        geometry: parsed.data.geometry,
-        area_ha: parsed.data.area_ha,
-        last_crop: parsed.data.last_crop,
-        inputs_used: parsed.data.inputs_used,
-        problems: parsed.data.problems,
-        ...(orgId !== undefined ? { org_id: orgId } : {}),
-      });
-
-      if (idempotencyKey) {
-        await repo.saveIdempotentResource(user.id, "create_plot", idempotencyKey, plot.id);
-      }
-
-      if (parsed.data.photo_storage_path) {
-        await repo.addPlotMedia(user.id, {
-          plot_id: plot.id,
-          kind: "soil_photo",
-          storage_path: parsed.data.photo_storage_path,
-        });
-      }
-
-      if (parsed.data.voice_answers) {
-        for (const va of parsed.data.voice_answers) {
-          if (va.storage_path || va.transcript) {
-            await repo.addPlotMedia(user.id, {
-              plot_id: plot.id,
-              kind: "voice_answer",
-              question_key: va.question_key,
-              storage_path: va.storage_path || "",
-              transcript: va.transcript,
-            });
-          }
-        }
-      }
-
-      return jsonRes({ plot }, 201, setCookies);
     }
   }
 
@@ -1483,14 +1488,22 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         calibrations,
         dataset,
       });
-      const farmerPlots = farmerScoped?.plots ?? [plot];
-      const plotsById = new Map(farmerPlots.map((p) => [p.id, p]));
-      const profit_estimate = estimateFarmerProfit({
-        plot,
-        yieldEstimate: yieldResult.estimate,
-        farmerHarvests: farmerScoped?.harvests ?? harvests,
-        plotsById,
-      });
+      // Safety invariant (AGR-01): Never attach numeric yield or profit estimates
+      // when active agronomy rules are unvalidated (validated === false / sample mode).
+      let activeYieldEstimate = null;
+      let activeProfitEstimate = null;
+      if (generated.validated) {
+        const farmerPlots = farmerScoped?.plots ?? [plot];
+        const plotsById = new Map(farmerPlots.map((p) => [p.id, p]));
+        activeYieldEstimate = yieldResult.estimate;
+        activeProfitEstimate = estimateFarmerProfit({
+          plot,
+          yieldEstimate: yieldResult.estimate,
+          farmerHarvests: farmerScoped?.harvests ?? harvests,
+          plotsById,
+        });
+      }
+
       const plan = await repo.savePlan(user.id, {
         plot_id: plotId,
         season: parsed.data.season,
@@ -1501,27 +1514,40 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         rules_version: generated.rules_version,
         source_system: generated.source_system,
         validated: generated.validated,
-        yield_estimate: yieldResult.estimate,
-        profit_estimate,
+        yield_estimate: activeYieldEstimate,
+        profit_estimate: activeProfitEstimate,
         history_summary: generated.history_summary,
       });
-      const prediction = await repo.addPredictionLog(user.id, {
-        plot_id: plotId,
-        plan_id: plan.id,
-        season: plan.season,
-        year: plan.year,
-        crop: plan.crop,
-        model_version: yieldResult.estimate.model_version,
-        is_baseline: yieldResult.estimate.is_baseline,
-        yield_range_q: yieldResult.estimate.yield_range_q,
-        profit_range_etb: profit_estimate.profit_range_etb,
-        confidence: yieldResult.estimate.confidence,
-        reasons: yieldResult.estimate.reasons,
-        estimated_at: yieldResult.estimate.estimated_at,
-        actual_harvest_id: null,
-        actual_yield_q: null,
-      });
-      return jsonRes({ plan, prediction, yield_evaluation: yieldResult.evaluation }, 201, setCookies);
+
+      const prediction =
+        generated.validated && activeYieldEstimate && activeProfitEstimate
+          ? await repo.addPredictionLog(user.id, {
+              plot_id: plotId,
+              plan_id: plan.id,
+              season: plan.season,
+              year: plan.year,
+              crop: plan.crop,
+              model_version: activeYieldEstimate.model_version,
+              is_baseline: activeYieldEstimate.is_baseline,
+              yield_range_q: activeYieldEstimate.yield_range_q,
+              profit_range_etb: activeProfitEstimate.profit_range_etb,
+              confidence: activeYieldEstimate.confidence,
+              reasons: activeYieldEstimate.reasons,
+              estimated_at: activeYieldEstimate.estimated_at,
+              actual_harvest_id: null,
+              actual_yield_q: null,
+            })
+          : null;
+      return jsonRes(
+        {
+          plan,
+          prediction,
+          yield_evaluation: yieldResult.evaluation,
+          yield_withheld_reason: generated.validated ? null : "rules_unvalidated_sample_mode",
+        },
+        201,
+        setCookies
+      );
     }
 
     if (sub === "explain" && method === "POST") {
@@ -1652,26 +1678,8 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         }
         const idempotencyKey =
           parsed.data.client_draft_id || req.headers.get("x-idempotency-key")?.trim() || "";
-        if (idempotencyKey) {
-          const existingHarvestId = await repo.findIdempotentResource(
-            user.id,
-            `record_harvest:${plotId}`,
-            idempotencyKey
-          );
-          if (existingHarvestId) {
-            const allHarvests = await repo.listHarvests(user.id, plotId);
-            const existingHarvest = allHarvests.find((h) => h.id === existingHarvestId);
-            if (existingHarvest) {
-              const harvest_summary = summarizePlotHarvests(plot, allHarvests);
-              return jsonRes(
-                { harvest: existingHarvest, harvest_summary, deduplicated: true },
-                200,
-                setCookies
-              );
-            }
-          }
-        }
-        const harvest = await repo.addHarvest(user.id, {
+        const { harvest, deduplicated } = await repo.addHarvestAtomic(user.id, {
+          ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
           plot_id: plotId,
           season: parsed.data.season,
           year: parsed.data.year,
@@ -1681,25 +1689,9 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           price_etb_per_quintal: parsed.data.price_etb_per_quintal,
           estimated_yield_quintal: parsed.data.estimated_yield_quintal ?? null,
         });
-        if (idempotencyKey) {
-          await repo.saveIdempotentResource(
-            user.id,
-            `record_harvest:${plotId}`,
-            idempotencyKey,
-            harvest.id
-          );
-        }
-        await repo.linkPredictionToHarvest(
-          user.id,
-          plotId,
-          harvest.season,
-          harvest.year,
-          harvest.id,
-          harvest.yield_quintal
-        );
         const allHarvests = await repo.listHarvests(user.id, plotId);
         const harvest_summary = summarizePlotHarvests(plot, allHarvests);
-        return jsonRes({ harvest, harvest_summary }, 201, setCookies);
+        return jsonRes({ harvest, harvest_summary, deduplicated }, deduplicated ? 200 : 201, setCookies);
       }
     }
 

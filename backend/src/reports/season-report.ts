@@ -1,5 +1,20 @@
+import { getRulesMetadata } from "../agronomy/rules-engine";
 import type { Farmer, Plot } from "../types";
 import type { OrgDashboardResult, SeasonProductionRow } from "../analytics/org-analytics";
+
+function getSafetyExportBanner(): { validated: boolean; warning: string } {
+  const meta = getRulesMetadata();
+  if (meta.validated) {
+    return {
+      validated: true,
+      warning: `VALIDATED_RULES (${meta.source_system} v${meta.rules_version})`,
+    };
+  }
+  return {
+    validated: false,
+    warning: `SAMPLE / NOT VALIDATED (v${meta.rules_version}) - USABILITY & RECORD-KEEPING ONLY, NOT OFFICIAL AGRONOMIC ADVICE`,
+  };
+}
 
 function csvCell(v: string | number | null | undefined): string {
   const s = v === null || v === undefined ? "MISSING" : String(v);
@@ -61,8 +76,24 @@ export function buildPdfFromLines(title: string, lines: string[]): Buffer {
 }
 
 export function buildOrgReportCsv(dash: OrgDashboardResult): string {
+  const safety = getSafetyExportBanner();
   const rows: Array<Array<string | number | null>> = [
-    ["section", "label", "n_plots", "area_ha", "harvest_completion_pct", "total_yield_q", "avg_yield_q_per_ha", "avg_est_q_per_ha", "cost_per_q_etb", "cost_per_ha_etb", "revenue_per_q_etb", "revenue_per_ha_etb"],
+    ["section", "label", "n_plots", "area_ha", "harvest_completion_pct", "total_yield_q", "avg_yield_q_per_ha", "avg_est_q_per_ha", "cost_per_q_etb", "cost_per_ha_etb", "revenue_per_q_etb", "revenue_per_ha_etb", "rules_status"],
+    [
+      "notice",
+      safety.warning,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      safety.validated ? "VALIDATED" : "SAMPLE_NOT_VALIDATED",
+    ],
     [
       "overview",
       `${dash.organization.name} (${dash.filter.season} ${dash.filter.year})`,
@@ -76,6 +107,7 @@ export function buildOrgReportCsv(dash: OrgDashboardResult): string {
       dash.overview.cost_per_ha_etb,
       dash.overview.revenue_per_quintal_etb,
       dash.overview.revenue_per_ha_etb,
+      safety.validated ? "VALIDATED" : "SAMPLE_NOT_VALIDATED",
     ],
   ];
 
@@ -117,7 +149,9 @@ export function buildOrgReportCsv(dash: OrgDashboardResult): string {
 }
 
 export function buildOrgReportPdf(dash: OrgDashboardResult): Buffer {
+  const safety = getSafetyExportBanner();
   const lines: string[] = [
+    `STATUS: ${safety.warning}`,
     `Org: ${dash.organization.name} (${dash.organization.org_type})`,
     `Filter: ${dash.filter.season} ${dash.filter.year} | Role: ${dash.my_role}`,
     `Overview (n=${dash.overview.n} plots): Area=${dash.overview.total_area_ha} ha, Completion=${fmt(dash.overview.harvest_completion_rate_pct, "%")}`,
@@ -157,8 +191,24 @@ export function buildFarmerReportCsv(
   plots: Plot[],
   comparison: SeasonProductionRow[]
 ): string {
+  const safety = getSafetyExportBanner();
   const rows: Array<Array<string | number | null>> = [
-    ["farmer", "village_or_woreda", "year", "season", "n_plots", "total_area_ha", "total_yield_q", "avg_yield_q_per_ha", "avg_est_q_per_ha", "total_cost_etb", "total_revenue_etb", "net_return_etb"],
+    ["farmer", "village_or_woreda", "year", "season", "n_plots", "total_area_ha", "total_yield_q", "avg_yield_q_per_ha", "avg_est_q_per_ha", "total_cost_etb", "total_revenue_etb", "net_return_etb", "rules_status"],
+    [
+      "NOTICE",
+      safety.warning,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      safety.validated ? "VALIDATED" : "SAMPLE_NOT_VALIDATED",
+    ],
   ];
   if (comparison.length === 0) {
     rows.push([
@@ -174,6 +224,7 @@ export function buildFarmerReportCsv(
       null,
       null,
       null,
+      safety.validated ? "VALIDATED" : "SAMPLE_NOT_VALIDATED",
     ]);
   } else {
     for (const s of comparison) {
@@ -190,6 +241,7 @@ export function buildFarmerReportCsv(
         s.total_cost_etb,
         s.total_revenue_etb,
         s.net_return_etb,
+        safety.validated ? "VALIDATED" : "SAMPLE_NOT_VALIDATED",
       ]);
     }
   }
@@ -201,8 +253,10 @@ export function buildFarmerReportPdf(
   plots: Plot[],
   comparison: SeasonProductionRow[]
 ): Buffer {
+  const safety = getSafetyExportBanner();
   const totalArea = Math.round(plots.reduce((a, p) => a + p.area_ha, 0) * 100) / 100;
   const lines: string[] = [
+    `STATUS: ${safety.warning}`,
     `Farmer: ${farmer.name} (${farmer.village_or_woreda})`,
     `Plots (n=${plots.length}): Total Area=${totalArea} ha`,
     "",

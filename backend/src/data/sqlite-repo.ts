@@ -171,8 +171,14 @@ CREATE TABLE IF NOT EXISTS farmers (
   name TEXT NOT NULL,
   village_or_woreda TEXT NOT NULL,
   consent_at TEXT NOT NULL,
+  consent_version TEXT NOT NULL DEFAULT 'pilot-v1',
+  consent_purpose TEXT NOT NULL DEFAULT 'plot_advisory_and_record_keeping',
+  consent_actor TEXT NOT NULL DEFAULT '',
   org_id TEXT REFERENCES organizations(id) ON DELETE SET NULL,
   org_consent_at TEXT,
+  org_consent_version TEXT,
+  org_consent_purpose TEXT,
+  org_consent_actor TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS farmers_owner_idx ON farmers (owner_id);
@@ -431,6 +437,9 @@ CREATE TABLE IF NOT EXISTS consent_grants (
   scopes_json TEXT NOT NULL DEFAULT '[]',
   consent_language TEXT NOT NULL DEFAULT 'en',
   consent_text TEXT NOT NULL,
+  consent_version TEXT NOT NULL DEFAULT 'pilot-v1',
+  consent_purpose TEXT NOT NULL DEFAULT 'partner_read_only_sharing',
+  consent_actor TEXT NOT NULL DEFAULT '',
   granted_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
   revoked_at TEXT,
@@ -937,6 +946,31 @@ function getDb(): DatabaseSync {
   db.exec("PRAGMA busy_timeout = 5000;");
   db.exec(SCHEMA_SQL);
 
+  // Safe additive column migrations for pre-existing pilot SQLite databases
+  const ensureColumn = (table: string, column: string, ddlType: string) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddlType}`);
+    }
+  };
+  ensureColumn("farmers", "consent_version", "TEXT NOT NULL DEFAULT 'pilot-v1'");
+  ensureColumn(
+    "farmers",
+    "consent_purpose",
+    "TEXT NOT NULL DEFAULT 'plot_advisory_and_record_keeping'"
+  );
+  ensureColumn("farmers", "consent_actor", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn("farmers", "org_consent_version", "TEXT");
+  ensureColumn("farmers", "org_consent_purpose", "TEXT");
+  ensureColumn("farmers", "org_consent_actor", "TEXT");
+  ensureColumn("consent_grants", "consent_version", "TEXT NOT NULL DEFAULT 'pilot-v1'");
+  ensureColumn(
+    "consent_grants",
+    "consent_purpose",
+    "TEXT NOT NULL DEFAULT 'partner_read_only_sharing'"
+  );
+  ensureColumn("consent_grants", "consent_actor", "TEXT NOT NULL DEFAULT ''");
+
   const countRow = db.prepare("SELECT COUNT(*) AS cnt FROM users").get() as { cnt: number };
   if (countRow.cnt === 0) {
     if (isNewFile && fsSync.existsSync(legacyJsonFile)) {
@@ -1102,8 +1136,14 @@ function mapFarmerRow(row: SqlRow): Farmer {
     name: String(row.name),
     village_or_woreda: String(row.village_or_woreda),
     consent_at: String(row.consent_at),
+    consent_version: String(row.consent_version || "pilot-v1"),
+    consent_purpose: String(row.consent_purpose || "plot_advisory_and_record_keeping"),
+    consent_actor: row.consent_actor ? String(row.consent_actor) : "",
     org_id: row.org_id ? String(row.org_id) : null,
     org_consent_at: row.org_consent_at ? String(row.org_consent_at) : null,
+    org_consent_version: row.org_consent_version ? String(row.org_consent_version) : null,
+    org_consent_purpose: row.org_consent_purpose ? String(row.org_consent_purpose) : null,
+    org_consent_actor: row.org_consent_actor ? String(row.org_consent_actor) : null,
     created_at: String(row.created_at),
   };
 }
@@ -1253,6 +1293,9 @@ function mapConsentGrantRow(row: SqlRow): ConsentGrant {
     scopes: parseJson<ConsentScope[]>(row.scopes_json, []),
     consent_language: String(row.consent_language) as Language,
     consent_text: String(row.consent_text),
+    consent_version: String(row.consent_version || "pilot-v1"),
+    consent_purpose: String(row.consent_purpose || "partner_read_only_sharing"),
+    consent_actor: row.consent_actor ? String(row.consent_actor) : "",
     granted_at: String(row.granted_at),
     expires_at: String(row.expires_at),
     revoked_at: row.revoked_at ? String(row.revoked_at) : null,
@@ -1343,8 +1386,14 @@ export class SqliteDataRepository implements DataRepository {
       name: string;
       village_or_woreda: string;
       consent_at: string;
+      consent_version?: string;
+      consent_purpose?: string;
+      consent_actor?: string;
       org_id?: string | null;
       org_consent_at?: string | null;
+      org_consent_version?: string | null;
+      org_consent_purpose?: string | null;
+      org_consent_actor?: string | null;
     }
   ): Promise<Farmer> {
     const db = getDb();
@@ -1354,21 +1403,34 @@ export class SqliteDataRepository implements DataRepository {
       name: input.name,
       village_or_woreda: input.village_or_woreda,
       consent_at: input.consent_at,
+      consent_version: input.consent_version || "pilot-v1",
+      consent_purpose: input.consent_purpose || "plot_advisory_and_record_keeping",
+      consent_actor: input.consent_actor || "",
       org_id: input.org_id ?? null,
       org_consent_at: input.org_consent_at ?? null,
+      org_consent_version: input.org_consent_version ?? null,
+      org_consent_purpose: input.org_consent_purpose ?? null,
+      org_consent_actor: input.org_consent_actor ?? null,
       created_at: new Date().toISOString(),
     };
     db.prepare(
-      `INSERT INTO farmers (id, owner_id, name, village_or_woreda, consent_at, org_id, org_consent_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO farmers
+       (id, owner_id, name, village_or_woreda, consent_at, consent_version, consent_purpose, consent_actor, org_id, org_consent_at, org_consent_version, org_consent_purpose, org_consent_actor, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       farmer.id,
       farmer.owner_id,
       farmer.name,
       farmer.village_or_woreda,
       farmer.consent_at,
+      farmer.consent_version ?? "pilot-v1",
+      farmer.consent_purpose ?? "plot_advisory_and_record_keeping",
+      farmer.consent_actor ?? "",
       farmer.org_id ?? null,
       farmer.org_consent_at ?? null,
+      farmer.org_consent_version ?? null,
+      farmer.org_consent_purpose ?? null,
+      farmer.org_consent_actor ?? null,
       farmer.created_at
     );
     return farmer;
@@ -2972,6 +3034,9 @@ export class SqliteDataRepository implements DataRepository {
       scopes: ConsentScope[];
       consent_language: Language;
       consent_text: string;
+      consent_version?: string;
+      consent_purpose?: string;
+      consent_actor?: string;
       expires_at: string;
     }
   ): Promise<ConsentGrant> {
@@ -3000,6 +3065,9 @@ export class SqliteDataRepository implements DataRepository {
       scopes: input.scopes,
       consent_language: input.consent_language,
       consent_text: input.consent_text,
+      consent_version: input.consent_version || "pilot-v1",
+      consent_purpose: input.consent_purpose || "partner_read_only_sharing",
+      consent_actor: input.consent_actor || "",
       granted_at: now,
       expires_at: input.expires_at,
       revoked_at: null,
@@ -3008,8 +3076,8 @@ export class SqliteDataRepository implements DataRepository {
 
     db.prepare(
       `INSERT INTO consent_grants
-       (id, owner_id, farmer_id, partner_user_id, partner_email, partner_name, partner_kind, scopes_json, consent_language, consent_text, granted_at, expires_at, revoked_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, owner_id, farmer_id, partner_user_id, partner_email, partner_name, partner_kind, scopes_json, consent_language, consent_text, consent_version, consent_purpose, consent_actor, granted_at, expires_at, revoked_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       grant.id,
       grant.owner_id,
@@ -3021,6 +3089,9 @@ export class SqliteDataRepository implements DataRepository {
       JSON.stringify(grant.scopes),
       grant.consent_language,
       grant.consent_text,
+      grant.consent_version ?? "pilot-v1",
+      grant.consent_purpose ?? "partner_read_only_sharing",
+      grant.consent_actor ?? "",
       grant.granted_at,
       grant.expires_at,
       grant.revoked_at,
@@ -3206,6 +3277,294 @@ export class SqliteDataRepository implements DataRepository {
   async updateProfileLanguage(userId: string, language: Language): Promise<void> {
     const db = getDb();
     db.prepare("UPDATE users SET language = ? WHERE id = ?").run(language, userId);
+  }
+
+  async createPlotAtomic(
+    ownerId: string,
+    input: {
+      idempotency_key?: string;
+      farmer_id?: string;
+      new_farmer?: {
+        name: string;
+        village_or_woreda: string;
+        consent_at: string;
+        consent_version?: string;
+        consent_purpose?: string;
+        consent_actor?: string;
+        org_id?: string | null;
+        org_consent_at?: string | null;
+        org_consent_version?: string | null;
+        org_consent_purpose?: string | null;
+        org_consent_actor?: string | null;
+      };
+      name: string;
+      geometry: PlotGeometry;
+      area_ha: number;
+      last_crop: string;
+      inputs_used: string;
+      problems: string;
+      photo_storage_path?: string;
+      voice_answers?: Array<{
+        question_key: "last_crop" | "inputs_used" | "problems";
+        storage_path?: string;
+        transcript?: string;
+      }>;
+    }
+  ): Promise<{ plot: Plot; deduplicated: boolean }> {
+    const db = getDb();
+    let result: { plot: Plot; deduplicated: boolean } | null = null;
+    const idemKey = input.idempotency_key?.trim() || "";
+
+    withTransaction(db, () => {
+      if (idemKey) {
+        const existingRow = db
+          .prepare(
+            "SELECT resource_id FROM idempotency_keys WHERE owner_id = ? AND scope = ? AND key = ? LIMIT 1"
+          )
+          .get(ownerId, "create_plot", idemKey) as SqlRow | undefined;
+        if (existingRow) {
+          const existingPlotRow = db
+            .prepare(
+              `SELECT p.*, f.name AS joined_farmer_name, f.village_or_woreda AS joined_village
+               FROM plots p
+               LEFT JOIN farmers f ON f.id = p.farmer_id AND f.owner_id = p.owner_id
+               WHERE p.id = ? AND p.owner_id = ?
+               LIMIT 1`
+            )
+            .get(String(existingRow.resource_id), ownerId) as SqlRow | undefined;
+          if (existingPlotRow) {
+            result = { plot: mapPlotRow(existingPlotRow), deduplicated: true };
+            return;
+          }
+        }
+      }
+
+      const now = new Date().toISOString();
+      let farmer: Farmer;
+      let resolvedOrgId: string | null = null;
+
+      if (input.farmer_id) {
+        const fRow = db
+          .prepare("SELECT * FROM farmers WHERE id = ? AND owner_id = ? LIMIT 1")
+          .get(input.farmer_id, ownerId) as SqlRow | undefined;
+        if (!fRow) throw new Error("Farmer not found or access denied");
+        farmer = mapFarmerRow(fRow);
+        resolvedOrgId = farmer.org_consent_at && farmer.org_id ? farmer.org_id : null;
+      } else if (input.new_farmer) {
+        const nf = input.new_farmer;
+        const hasOrgConsent = Boolean(nf.org_id && nf.org_consent_at);
+        farmer = {
+          id: crypto.randomUUID(),
+          owner_id: ownerId,
+          name: nf.name,
+          village_or_woreda: nf.village_or_woreda,
+          consent_at: nf.consent_at,
+          consent_version: nf.consent_version || "pilot-v1",
+          consent_purpose: nf.consent_purpose || "plot_advisory_and_record_keeping",
+          consent_actor: nf.consent_actor || "",
+          org_id: nf.org_id ?? null,
+          org_consent_at: nf.org_consent_at ?? null,
+          org_consent_version: nf.org_consent_version ?? null,
+          org_consent_purpose: nf.org_consent_purpose ?? null,
+          org_consent_actor: nf.org_consent_actor ?? null,
+          created_at: now,
+        };
+        db.prepare(
+          `INSERT INTO farmers
+           (id, owner_id, name, village_or_woreda, consent_at, consent_version, consent_purpose, consent_actor, org_id, org_consent_at, org_consent_version, org_consent_purpose, org_consent_actor, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          farmer.id,
+          farmer.owner_id,
+          farmer.name,
+          farmer.village_or_woreda,
+          farmer.consent_at,
+          farmer.consent_version ?? "pilot-v1",
+          farmer.consent_purpose ?? "plot_advisory_and_record_keeping",
+          farmer.consent_actor ?? "",
+          farmer.org_id ?? null,
+          farmer.org_consent_at ?? null,
+          farmer.org_consent_version ?? null,
+          farmer.org_consent_purpose ?? null,
+          farmer.org_consent_actor ?? null,
+          farmer.created_at
+        );
+        resolvedOrgId = hasOrgConsent ? farmer.org_id ?? null : null;
+      } else {
+        throw new Error("Missing farmer");
+      }
+
+      const plot: Plot = {
+        id: crypto.randomUUID(),
+        owner_id: ownerId,
+        farmer_id: farmer.id,
+        farmer_name: farmer.name,
+        village_or_woreda: farmer.village_or_woreda,
+        name: input.name,
+        geometry: input.geometry,
+        area_ha: input.area_ha,
+        last_crop: input.last_crop,
+        inputs_used: input.inputs_used,
+        problems: input.problems,
+        org_id: resolvedOrgId,
+        created_at: now,
+      };
+      db.prepare(
+        `INSERT INTO plots
+         (id, owner_id, farmer_id, farmer_name, village_or_woreda, name, geometry_json, area_ha, last_crop, inputs_used, problems, org_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        plot.id,
+        plot.owner_id,
+        plot.farmer_id,
+        plot.farmer_name ?? null,
+        plot.village_or_woreda ?? null,
+        plot.name,
+        JSON.stringify(plot.geometry),
+        plot.area_ha,
+        plot.last_crop,
+        plot.inputs_used,
+        plot.problems,
+        plot.org_id ?? null,
+        plot.created_at
+      );
+
+      const insMedia = db.prepare(
+        `INSERT INTO plot_media (id, owner_id, plot_id, kind, question_key, storage_path, transcript, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      if (input.photo_storage_path) {
+        insMedia.run(
+          crypto.randomUUID(),
+          ownerId,
+          plot.id,
+          "soil_photo",
+          null,
+          input.photo_storage_path,
+          null,
+          now
+        );
+      }
+      if (input.voice_answers) {
+        for (const va of input.voice_answers) {
+          if (va.storage_path || va.transcript) {
+            insMedia.run(
+              crypto.randomUUID(),
+              ownerId,
+              plot.id,
+              "voice_answer",
+              va.question_key,
+              va.storage_path || "",
+              va.transcript ?? null,
+              now
+            );
+          }
+        }
+      }
+
+      if (idemKey) {
+        db.prepare(
+          `INSERT INTO idempotency_keys (owner_id, scope, key, resource_id, created_at)
+           VALUES (?, ?, ?, ?, ?)`
+        ).run(ownerId, "create_plot", idemKey, plot.id, now);
+      }
+
+      result = { plot, deduplicated: false };
+    });
+
+    if (!result) throw new Error("Failed to create plot atomically");
+    return result;
+  }
+
+  async addHarvestAtomic(
+    ownerId: string,
+    input: {
+      idempotency_key?: string;
+      plot_id: string;
+      season: Season;
+      year: number;
+      crop: string;
+      yield_quintal: number;
+      total_cost_etb: number;
+      price_etb_per_quintal: number;
+      estimated_yield_quintal: number | null;
+    }
+  ): Promise<{ harvest: HarvestRecord; deduplicated: boolean }> {
+    const db = getDb();
+    let result: { harvest: HarvestRecord; deduplicated: boolean } | null = null;
+    const idemKey = input.idempotency_key?.trim() || "";
+    const scope = `record_harvest:${input.plot_id}`;
+
+    withTransaction(db, () => {
+      this.assertPlotOwner(db, ownerId, input.plot_id);
+
+      if (idemKey) {
+        const existingRow = db
+          .prepare(
+            "SELECT resource_id FROM idempotency_keys WHERE owner_id = ? AND scope = ? AND key = ? LIMIT 1"
+          )
+          .get(ownerId, scope, idemKey) as SqlRow | undefined;
+        if (existingRow) {
+          const hRow = db
+            .prepare("SELECT * FROM harvest_records WHERE id = ? AND owner_id = ? LIMIT 1")
+            .get(String(existingRow.resource_id), ownerId) as SqlRow | undefined;
+          if (hRow) {
+            result = { harvest: mapHarvestRow(hRow), deduplicated: true };
+            return;
+          }
+        }
+      }
+
+      const now = new Date().toISOString();
+      const record: HarvestRecord = {
+        id: crypto.randomUUID(),
+        owner_id: ownerId,
+        plot_id: input.plot_id,
+        season: input.season,
+        year: input.year,
+        crop: input.crop,
+        yield_quintal: input.yield_quintal,
+        total_cost_etb: input.total_cost_etb,
+        price_etb_per_quintal: input.price_etb_per_quintal,
+        estimated_yield_quintal: input.estimated_yield_quintal,
+        created_at: now,
+      };
+      db.prepare(
+        `INSERT INTO harvest_records
+         (id, owner_id, plot_id, season, year, crop, yield_quintal, total_cost_etb, price_etb_per_quintal, estimated_yield_quintal, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        record.id,
+        record.owner_id,
+        record.plot_id,
+        record.season,
+        record.year,
+        record.crop,
+        record.yield_quintal,
+        record.total_cost_etb,
+        record.price_etb_per_quintal,
+        record.estimated_yield_quintal ?? null,
+        record.created_at
+      );
+
+      db.prepare(
+        `UPDATE prediction_logs
+         SET actual_harvest_id = ?, actual_yield_q = ?
+         WHERE owner_id = ? AND plot_id = ? AND season = ? AND year = ? AND actual_harvest_id IS NULL`
+      ).run(record.id, record.yield_quintal, ownerId, record.plot_id, record.season, record.year);
+
+      if (idemKey) {
+        db.prepare(
+          `INSERT INTO idempotency_keys (owner_id, scope, key, resource_id, created_at)
+           VALUES (?, ?, ?, ?, ?)`
+        ).run(ownerId, scope, idemKey, record.id, now);
+      }
+
+      result = { harvest: record, deduplicated: false };
+    });
+
+    if (!result) throw new Error("Failed to save harvest atomically");
+    return result;
   }
 
   async tryClaimWebhookEvent(channel: ChannelKind, eventId: string): Promise<boolean> {
