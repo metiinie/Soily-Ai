@@ -1,14 +1,12 @@
-import { MockDataRepository } from "./mock-repo";
-import { isSupabaseConfigured, type DataRepository } from "./repository";
-import { SupabaseDataRepository } from "./supabase-repo";
+import type { DataRepository } from "./repository";
+import {
+  closeAllSqliteConnectionsForTest,
+  SqliteDataRepository,
+} from "./sqlite-repo";
 
 export type { DataRepository };
-export { isSupabaseConfigured };
+export { closeAllSqliteConnectionsForTest, SqliteDataRepository };
 
-export function getRepository(cookieHeader = "", setCookiesOut: string[] = []): DataRepository {
-  if (isSupabaseConfigured()) {
-    return new SupabaseDataRepository(cookieHeader, setCookiesOut);
-  }
-  return new MockDataRepository();
+export function getRepository(_cookieHeader = "", _setCookiesOut: string[] = []): DataRepository {
+  return new SqliteDataRepository();
 }
-

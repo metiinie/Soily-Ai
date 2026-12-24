@@ -36,19 +36,14 @@
 
 ## 3. Backup & Rehearsed Restore Procedure
 
-### Local / Staging Zero-Key Mode
+### Local SQLite Database (`soily.db`)
 ```bash
 cd backend
 npm run backup
 npm run restore -- --to /tmp/soily-restore-check
 ```
-- `npm run backup` copies `.soily-data/` and active `agronomy_rules.json` to `backend/backups/soily-backup-<timestamp>/` with `manifest.json`.
-- `npm run restore` verifies `manifest.json` and `db.json` schema integrity, restores the backup to `--to <dir>`, and outputs verified entity counts (`users`, `farmers`, `plots`, `harvest_records`, `organizations`, `consent_grants`, `consent_audit_logs`).
+- `npm run backup` creates a consistent SQLite snapshot (`VACUUM INTO soily.db`), copies `private-media/` and active `agronomy_rules.json` to `backend/backups/soily-backup-<timestamp>/`, and writes `manifest.json`.
+- `npm run restore` runs `PRAGMA integrity_check` on `soily.db`, restores the backup to `--to <dir>`, and outputs verified entity counts (`users`, `farmers`, `plots`, `harvest_records`, `organizations`, `consent_grants`, `consent_audit_logs`).
 
-### Rehearsal Record (2026-12-17)
-- Rehearsed backup + restore drill executed against seeded + multi-phase data, verifying clean JSON integrity check and zero data loss across farmers, plots, organizations, consent grants, and audit logs (automated in CI on every push via `.github/workflows/ci.yml`).
-
-### Supabase (Production Postgres & Storage)
-1. Logical dump: `pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --file="soily-$(date +%F).dump"`
-2. Restore to clean staging DB: `pg_restore --clean --if-exists -d "$STAGING_DB_URL" soily-YYYY-MM-DD.dump`
-3. Run `GET /health` and verify RLS is enabled on all tables.
+### Rehearsal Record (2026-12-24)
+- Automated backup + SQLite integrity restore drill executes on every push via `.github/workflows/ci.yml`.

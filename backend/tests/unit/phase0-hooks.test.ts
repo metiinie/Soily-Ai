@@ -49,8 +49,8 @@ describe("Phase 0 completeness: 7 providers, location/soil->plan->explain update
       question: "Why?",
     });
     const vision = await createVisionProvider().analyzeSoilPhoto(Buffer.from([1, 2]), "image/jpeg");
-    const weather = await createWeatherProvider().getForecast(9.03, 38.74);
-    const satellite = await createSatelliteProvider().getVegetationCue(9.03, 38.74);
+    const weather = await createWeatherProvider().getForecast(9.03, 38.74, "2026-12-17");
+    const satellite = await createSatelliteProvider().getVegetationCue(9.03, 38.74, "2026-12-17");
     const messaging = await createMessagingProvider().send({
       recipient: "+251900000000",
       body: "Test alert",
@@ -64,7 +64,12 @@ describe("Phase 0 completeness: 7 providers, location/soil->plan->explain update
     expect(vision.indicative).toBe(true);
     expect(weather.confidence).toBe("low");
     expect(weather.next_7d_rain_mm_range).toHaveLength(2);
-    expect(satellite.ndvi_range).toHaveLength(2);
+    expect(satellite.status === "ok" || satellite.status === "no_data").toBe(true);
+    if (satellite.status === "ok") {
+      expect(satellite.ndvi_range).toHaveLength(2);
+    } else {
+      expect(satellite.ndvi_range).toBeNull();
+    }
     expect(messaging.status).toBe("sent");
   });
 

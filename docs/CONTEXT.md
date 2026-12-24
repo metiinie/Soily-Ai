@@ -16,5 +16,5 @@ Soilly is a plot-level decision-support agent for smallholder farmers and develo
 - **Provider interfaces with mocks.** Every external service (`soil`, `speech`, `llm`, `vision`, `weather`, `satellite`, `messaging`) sits behind a provider interface with a mock. The app runs on mocks with no keys.
 - **Privacy:** Consent recorded with timestamp, private by default, row-level security (RLS), provider keys on the server only.
 - **Units & Seasons:** quintal (100 kg), ETB. Seasons: `Meher` and `Belg`.
-- **Stack:** Next.js + TypeScript + Tailwind PWA; Supabase (Postgres/PostGIS, Auth, Storage, RLS); Zod; Vitest; Playwright.
+- **Stack:** Next.js + TypeScript + Tailwind PWA; Node.js HTTP API + local SQLite (`node:sqlite`) & local private media storage; Zod; Vitest; Playwright.
 - **Working style:** Plan first, small steps, keep the app running, test the logic, update `README.md` and `docs/CHANGELOG.md` at the end of each phase. Do not add features or libraries outside the phase brief.

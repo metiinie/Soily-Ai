@@ -14,7 +14,7 @@
 - [x] **Mandatory expiry:** Every share grant and HMAC-signed expiring share link (`expires_at`) expires automatically (default 7, 30, or 90 days).
 - [x] **One-tap revocation:** Calling `POST /api/consent-grants/:id/revoke` sets `revoked_at` immediately, blocking both read-only partner portal queries and existing expiring share URLs.
 - [x] **Immutable audit log (`consent_audit_logs`):** Every `grant`, `revoke`, `view`, `pdf_download`, and `link_access` logs actor identity, channel, timestamp, and scopes accessed.
-- [x] **Read-only partner accounts (`role = 'partner'`):** Blocked by router middleware and Postgres RLS from writing any farmer/plot data or reading ungranted records.
+- [x] **Read-only partner accounts (`role = 'partner'`):** Blocked by router middleware and local SQLite partner-scoped queries from writing any farmer/plot data or reading ungranted records.
 - [x] **Integrity without altering source records:** Production records are signed (`HMAC-SHA256` over a `SHA-256` payload hash) so lenders/insurers can verify tamper-resistance without direct database write access.
 - [x] **No assumed third-party APIs:** Partner guidance and partner channel adapters stay on zero-key mocks and fail loudly unless explicit partner API documentation and endpoint contracts are supplied.
 - [x] **Full consent withdrawal (`DELETE /api/farmers/:id`):** Farmers/agents can erase the farmer record and cascading plot data from the Privacy screen.
@@ -28,8 +28,8 @@
    - For low-literacy farmers assisted by a Development Agent (DA), is verbal consent paired with an agent-recorded digital checkbox + local-language voice confirmation legally sufficient, or is a physical/SMS OTP signature required when sharing with lenders?
 2. **Retention & Right to Erasure vs. Audit Integrity:**
    - When a farmer invokes full consent withdrawal (`DELETE /api/farmers/:id`), should `consent_audit_logs` be deleted alongside farmer records (current SQL `ON DELETE CASCADE`) or retained in anonymized form for financial regulator compliance?
-3. **Residency & Cloud Hosting:**
-   - If Supabase / PostgreSQL hosting sits outside Ethiopia during the pilot phase, what cross-border transfer disclosures or Data Processing Agreements (DPAs) are required with partners and hosting providers?
+3. **Residency & Hosting:**
+   - All farmer, plot, and consent records are stored locally in SQLite (`soily.db`). Confirm local server / backup storage residency and encryption-at-rest requirements for pilot deployments.
 4. **Partner DPAs & Sub-Processors:**
    - Required standard clauses for Data Sharing Agreements with pilot lenders, insurers, cooperative unions, and Ministry/EIAR guidance partners (purpose limitation, prohibition on resale/re-sharing, breach notification SLA, deletion upon expiry/revocation).
 5. **Verified Production Record Disclaimers:**

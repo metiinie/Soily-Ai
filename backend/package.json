@@ -13,8 +13,6 @@
     "load-test": "node scripts/load-test.mjs"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.6.1",
-    "@supabase/supabase-js": "^2.49.4",
     "zod": "^3.24.2"
   },
   "devDependencies": {

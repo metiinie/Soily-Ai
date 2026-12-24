@@ -17,7 +17,7 @@ import { getCurrentUser, signInUser, signOutUser, signUpUser } from "./auth/sess
 import { createChannelAdapter, normalizeEthiopianPhone } from "./channels";
 import { handleChannelInbound } from "./channels/channel-service";
 import { TelegramBotAdapter } from "./channels/telegram";
-import { getRepository, isSupabaseConfigured } from "./data";
+import { getRepository } from "./data";
 import { calculatePolygonAreaHa, getGeometryCentroid } from "./geo";
 import { createLanguageSchema, isSupportedLanguage, loadLanguagesRegistry } from "./i18n/languages";
 import { evaluateYieldModels, selectActiveYieldEstimate } from "./learning/eval-harness";
@@ -170,7 +170,8 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     return jsonRes({
       ok: true,
       env: process.env.SOILY_ENV || process.env.NODE_ENV || "development",
-      zeroKeyMode: !isSupabaseConfigured(),
+      database: "sqlite",
+      zeroKeyMode: true,
       rulesValidated: rulesMeta.validated,
       rulesVersion: rulesMeta.rules_version,
       rulesSourceSystem: rulesMeta.source_system,
@@ -185,9 +186,10 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     const langReg = loadLanguagesRegistry();
     return jsonRes({
       env: process.env.SOILY_ENV || process.env.NODE_ENV || "development",
+      database: "sqlite",
       speechEnabled: speech.isConfigured(),
       speechProvider: speech.name,
-      zeroKeyMode: !isSupabaseConfigured(),
+      zeroKeyMode: true,
       rulesValidated: rulesMeta.validated,
       rulesVersion: rulesMeta.rules_version,
       rulesSourceSystem: rulesMeta.source_system,
@@ -1116,6 +1118,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         );
       }
       let farmerId = parsed.data.farmer_id;
+      let orgId: string | null | undefined = parsed.data.new_farmer?.org_id ?? undefined;
       if (!farmerId && parsed.data.new_farmer) {
         const farmer = await repo.createFarmer(user.id, {
           name: parsed.data.new_farmer.name,
@@ -1128,6 +1131,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
               : null,
         });
         farmerId = farmer.id;
+        orgId = farmer.org_id ?? null;
       }
       if (!farmerId) return jsonRes({ error: "Missing farmer" }, 400, setCookies);
 
@@ -1139,6 +1143,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         last_crop: parsed.data.last_crop,
         inputs_used: parsed.data.inputs_used,
         problems: parsed.data.problems,
+        ...(orgId !== undefined ? { org_id: orgId } : {}),
       });
 
       if (parsed.data.photo_storage_path) {

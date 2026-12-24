@@ -20,7 +20,7 @@ Proves the end-to-end loop on mobile-first PWA:
 ```
 Soily/
 ├── frontend/    # Next.js App Router PWA, Tailwind CSS, Leaflet OSM map, EN/AM/OM i18n, Playwright e2e
-├── backend/     # Node HTTP + TypeScript API server, Supabase schema/RLS, agronomy rules, providers, Vitest
+├── backend/     # Node HTTP + TypeScript API server, local SQLite DB, agronomy rules, providers, Vitest
 └── README.md    # Project setup & documentation
 ```
 
@@ -48,25 +48,24 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). On `/login`, click **Demo Farmer (Bekele)** or **Demo Development Agent** to explore pre-seeded Ethiopian plots, sign in as `admin@soily.demo` (`demo-password`) for the seeded **Ada'a Farmers Cooperative** dashboard at `/orgs`, or create your own account.
 
-In zero-key mode:
-- Data is stored locally in `backend/.soily-data/db.json` and private media in `backend/.soily-data/private-media/`, strictly scoped by `owner_id` (simulating Postgres RLS).
+In local zero-key mode:
+- Data is stored locally in a SQLite database at `backend/.soily-data/soily.db` (configured via `SOILY_DATA_DIR`) and private media in `backend/.soily-data/private-media/`, strictly scoped by `owner_id`.
 - Soil, speech, LLM, and vision providers run on deterministic mocks.
 
 ---
 
-## Connecting Real Supabase & External Providers
+## Connecting External Providers
 
-All external API keys live **server-side only** inside `backend/.env`:
+All external API keys live **server-side only** inside `backend/.env` (database persistence remains local in SQLite):
 
 1. Copy environment templates:
    ```bash
    cp backend/.env.example backend/.env
    cp frontend/.env.example frontend/.env.local
    ```
-2. **Supabase (Postgres + PostGIS + Auth + Storage + RLS)**:
-   - Run [`backend/supabase/migrations/001_initial_schema.sql`](backend/supabase/migrations/001_initial_schema.sql) in your Supabase SQL Editor.
-   - Optionally run [`backend/supabase/seed.sql`](backend/supabase/seed.sql) after creating a user profile.
-   - Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env`.
+2. **Local SQLite Database (`SOILY_DATA_DIR`)**:
+   - Stored locally in `backend/.soily-data/soily.db` using Node's built-in `node:sqlite` (WAL mode, foreign keys enabled) — no external database server required.
+   - Pre-seeded with demo accounts (`farmer@soily.demo`, `agent@soily.demo`, `admin@soily.demo`, `lender@soily.demo`), plots, and harvests; automatically imports any legacy `db.json` on first boot.
 3. **Soil Provider (`SOIL_PROVIDER`)**:
    - `mock` (default): deterministic local sample soil values.
    - `isdasoil`: queries `https://api.isda-africa.com` (`POST /login`, `GET /isdasoil/v2/soilproperty?depth=0-20cm`). Requires `ISDA_USERNAME` and `ISDA_PASSWORD`.
@@ -139,6 +138,7 @@ npm run test:e2e
 - [Data Licences & Limits](docs/DATA_LICENCES_AND_LIMITS.md) — Weather, satellite, soil, speech, and messaging dataset licences, caching, and missing/cloudy policy
 - [Data-Protection Checklist (Legal Review)](docs/DATA_PROTECTION_CHECKLIST.md) — Consent, scope minimization, expiration, one-tap revocation, audit log, and open legal questions for counsel
 - [Translations for Native Review (CSV)](docs/translations-needs-native-review.csv) — Exported `NEEDS NATIVE REVIEW` strings (`npm run i18n:export-csv` in `frontend/`)
+- [Pilot-Readiness Implementation Plan](docs/PILOT_READINESS_PLAN.md) — Prioritized pre-pilot engineering, E2E/CI, offline mobile, validation, and native-review roadmap
 - [Pilot Plan](docs/pilot-plan.md) — Meher pilot scope (Amhara & Oromia, tef & wheat, 10–20 plots, 2–3 DAs), roles, timeline, and 5 success metrics
 - [Farmer Consent Text](docs/farmer-consent.md) — Plain-language consent script, withdrawal terms, and Amharic/Afaan Oromo translation table (`NEEDS NATIVE REVIEW`)
 - [Field Test Script](docs/field-test-script.md) — 20–30 Amharic/Afaan Oromo voice STT/TTS checks, 10-minute DA walkthrough, and scoring sheets

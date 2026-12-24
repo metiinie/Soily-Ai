@@ -2,21 +2,14 @@
 
 ## 1. Environments (Staging vs. Production)
 
-Run **staging** and **production** with completely separate Supabase projects, API keys, error webhooks, and spending caps:
+Run **staging** and **production** with completely separate local data directories (`SOILY_DATA_DIR`), API keys, error webhooks, and spending caps:
 - **Staging template:** [`backend/.env.staging.example`](../backend/.env.staging.example) (`SOILY_ENV=staging`)
 - **Production template:** [`backend/.env.production.example`](../backend/.env.production.example) (`SOILY_ENV=production`)
-- **Frontend:** set `BACKEND_URL` in `frontend/.env.local` to the corresponding backend URL (`http://127.0.0.1:4000` or internal service URL). Keep all provider keys (`ISDA_*`, `ADDIS_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ERROR_WEBHOOK_URL`) strictly on the backend server.
+- **Frontend:** set `BACKEND_URL` in `frontend/.env.local` to the corresponding backend URL (`http://127.0.0.1:4000` or internal service URL). Keep all provider keys (`ISDA_*`, `ADDIS_API_KEY`, `ERROR_WEBHOOK_URL`) strictly on the backend server.
 
-### Database Migrations (Run in Order)
-1. [`backend/supabase/migrations/001_initial_schema.sql`](../backend/supabase/migrations/001_initial_schema.sql) (complete schema with all 19 tables and RLS policies)
-2. Incremental migrations (if upgrading an older deployment):
-   - [`002_plot_events.sql`](../backend/supabase/migrations/002_plot_events.sql)
-   - [`003_pilot_readiness.sql`](../backend/supabase/migrations/003_pilot_readiness.sql)
-   - [`004_watch.sql`](../backend/supabase/migrations/004_watch.sql)
-   - [`005_channels.sql`](../backend/supabase/migrations/005_channels.sql)
-   - [`006_organizations.sql`](../backend/supabase/migrations/006_organizations.sql)
-   - [`007_learning.sql`](../backend/supabase/migrations/007_learning.sql)
-   - [`008_partner_sharing.sql`](../backend/supabase/migrations/008_partner_sharing.sql)
+### Local SQLite Database (`soily.db`)
+- The backend automatically creates and migrates all 21 tables inside `$SOILY_DATA_DIR/soily.db` on startup (`WAL` mode + `PRAGMA foreign_keys = ON`) with zero external DB setup.
+- Existing `$SOILY_DATA_DIR/db.json` files are imported automatically into `soily.db` on first boot.
 
 ---
 
@@ -32,25 +25,17 @@ Run **staging** and **production** with completely separate Supabase projects, A
 
 ## 3. Backups & Restore
 
-### Supabase (Staging & Production Postgres + Storage)
-- **Automated daily Postgres backups:** Enable Supabase daily backups / Point-in-Time Recovery (PITR) on the production project.
-- **Off-site logical dump (cron / CI):**
-  ```bash
-  pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --file="soily-$(date +%F).dump"
-  ```
-- **Private Storage (`plot-media` bucket):** Sync objects weekly to an encrypted backup bucket using `supabase storage` or S3-compatible sync.
-
-### Local Zero-Key Mode Backup & Restore
+### Local SQLite & Media Backup & Restore
 Run from `backend/`:
 ```bash
 npm run backup
 npm run restore -- --to ./.soily-data-restored
 ```
-This copies `.soily-data/` and the active `agronomy_rules.json` into `backend/backups/soily-backup-<timestamp>/` and verifies restore schema integrity cleanly.
+`npm run backup` runs an atomic SQLite `VACUUM INTO` snapshot of `soily.db`, copies `private-media/` and the active `agronomy_rules.json` into `backend/backups/soily-backup-<timestamp>/`, and writes `manifest.json`. `npm run restore` runs `PRAGMA integrity_check` and verifies entity counts before restoring.
 
 ### Monthly Restore Drill (Staging)
-1. Restore the latest `.dump` into a clean staging Postgres instance (`pg_restore --clean --if-exists -d "$STAGING_DB_URL" soily-YYYY-MM-DD.dump`).
-2. Verify RLS is enabled on all 10 tables and hit `GET /health`.
+1. Run `npm run restore -- --to /tmp/soily-restore-check` against the latest backup directory.
+2. Point a staging backend at `SOILY_DATA_DIR=/tmp/soily-restore-check` and hit `GET /health`.
 
 ---
 

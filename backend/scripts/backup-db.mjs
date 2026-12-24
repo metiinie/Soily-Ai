@@ -1,15 +1,32 @@
 import fs from "fs";
 import path from "path";
+import { DatabaseSync } from "node:sqlite";
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const dataDir = process.env.SOILY_DATA_DIR || path.resolve(process.cwd(), ".soily-data");
 const backupRoot = process.env.SOILY_BACKUP_DIR || path.resolve(process.cwd(), "backups");
 const targetDir = path.join(backupRoot, `soily-backup-${stamp}`);
+const targetDataDir = path.join(targetDir, "soily-data");
 
-fs.mkdirSync(targetDir, { recursive: true });
+fs.mkdirSync(targetDataDir, { recursive: true });
 
-if (fs.existsSync(dataDir)) {
-  fs.cpSync(dataDir, path.join(targetDir, "soily-data"), { recursive: true });
+const dbFile = path.join(dataDir, "soily.db");
+if (fs.existsSync(dbFile)) {
+  const srcDb = new DatabaseSync(dbFile, { readOnly: true });
+  try {
+    // Checkpoint WAL / copy consistent SQLite snapshot via VACUUM INTO
+    const destDbFile = path.join(targetDataDir, "soily.db");
+    srcDb.exec(`VACUUM INTO '${destDbFile.replace(/'/g, "''")}'`);
+  } finally {
+    srcDb.close();
+  }
+  const mediaDir = path.join(dataDir, "private-media");
+  if (fs.existsSync(mediaDir)) {
+    fs.cpSync(mediaDir, path.join(targetDataDir, "private-media"), { recursive: true });
+  }
+  console.log(`[backup] Backed up local SQLite database & media to ${targetDir}`);
+} else if (fs.existsSync(dataDir)) {
+  fs.cpSync(dataDir, targetDataDir, { recursive: true });
   console.log(`[backup] Copied local data directory to ${targetDir}`);
 } else {
   console.log(`[backup] No local .soily-data directory found at ${dataDir}`);
@@ -26,7 +43,7 @@ if (fs.existsSync(rulesSrc)) {
 const manifest = {
   created_at: new Date().toISOString(),
   env: process.env.SOILY_ENV || process.env.NODE_ENV || "development",
-  supabase_configured: Boolean(process.env.SUPABASE_URL),
+  database: "sqlite",
   rules_path: rulesSrc,
 };
 fs.writeFileSync(path.join(targetDir, "manifest.json"), JSON.stringify(manifest, null, 2));
