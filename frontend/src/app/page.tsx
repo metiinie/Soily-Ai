@@ -44,7 +44,7 @@ export default function HomePage() {
     void loadPlots();
     const onDraftsChanged = () => {
       setDrafts(listOfflineDrafts());
-      if (navigator.onLine) void loadPlots();
+      void loadPlots();
     };
     window.addEventListener("soily-drafts-changed", onDraftsChanged);
     return () => window.removeEventListener("soily-drafts-changed", onDraftsChanged);

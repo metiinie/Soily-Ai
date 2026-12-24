@@ -42,8 +42,17 @@ export function Sidebar({
   const [plots, setPlots] = useState<Plot[]>([]);
   const [query, setQuery] = useState("");
   const [needsVisitOnly, setNeedsVisitOnly] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
 
   const isAgent = user?.role === "agent";
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     if (!user || user.role === "partner") return;
@@ -57,7 +66,7 @@ export function Sidebar({
 
   useEffect(() => {
     const refresh = () => {
-      if (!user || user.role === "partner" || !navigator.onLine) return;
+      if (!user || user.role === "partner") return;
       fetch("/api/plots", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((data: { plots?: Plot[] } | null) => {
@@ -371,8 +380,8 @@ export function Sidebar({
     </div>
   );
 
-  return (
-    <>
+  if (isDesktop) {
+    return (
       <aside
         className={`hidden lg:flex h-full shrink-0 border-r border-[var(--border-subtle)] transition-[width] duration-200 overflow-hidden ${
           open ? "w-[268px]" : "w-0 border-r-0"
@@ -380,20 +389,20 @@ export function Sidebar({
       >
         <div className="w-[268px] h-full">{content(false)}</div>
       </aside>
+    );
+  }
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <button
-            type="button"
-            aria-label="Close menu overlay"
-            onClick={onCloseMobile}
-            className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
-          />
-          <aside className="relative z-10 h-full w-[285px] max-w-[86vw] shadow-2xl">
-            {content(true)}
-          </aside>
-        </div>
-      )}
-    </>
-  );
+  return open ? (
+    <div className="fixed inset-0 z-50 flex lg:hidden">
+      <button
+        type="button"
+        aria-label="Close menu overlay"
+        onClick={onCloseMobile}
+        className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
+      />
+      <aside className="relative z-10 h-full w-[285px] max-w-[86vw] shadow-2xl">
+        {content(true)}
+      </aside>
+    </div>
+  ) : null;
 }

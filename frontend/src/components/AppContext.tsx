@@ -135,11 +135,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .then((r) => (r.ok ? r.json() : null))
       .then((c) => {
         if (c) {
+          setIsOnline(true);
           setConfig(c as AppRuntimeConfig);
           try {
             localStorage.setItem(CONFIG_CACHE_KEY, JSON.stringify(c));
           } catch {
             // Ignore
+          }
+          if (listOfflineDrafts().length > 0) {
+            void syncNow();
           }
         }
       })

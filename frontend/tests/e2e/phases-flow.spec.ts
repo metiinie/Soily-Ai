@@ -42,7 +42,9 @@ test("Phases 2-7 E2E: Role-adaptive plot tabs, Learning, Consent Center grant/re
   await expect(page.getByTestId("share-error-card")).toBeVisible();
 
   await page.goto("/ops");
-  await expect(page.getByText("Operations & Reliability")).toBeVisible();
+  await expect(
+    page.getByRole("main").getByRole("heading", { name: "Operations & Reliability" })
+  ).toBeVisible();
   await page.goto("/admin/spend");
   await expect(page.getByTestId("admin-spend-cards")).toBeVisible();
 

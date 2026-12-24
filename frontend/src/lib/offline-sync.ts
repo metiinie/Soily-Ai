@@ -161,11 +161,6 @@ export async function syncOfflineDrafts(): Promise<{
   if (syncInFlight) return syncInFlight;
 
   syncInFlight = (async () => {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      const all = readAll();
-      return { synced: 0, failed: 0, remaining: all.length };
-    }
-
     const drafts = readAll();
     if (drafts.length === 0) return { synced: 0, failed: 0, remaining: 0 };
 
