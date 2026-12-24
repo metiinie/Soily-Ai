@@ -40,7 +40,7 @@ export default function PrivacyPage() {
           </div>
           <h1 className="font-display text-[28px] font-normal text-[var(--text-primary)]">{dict.app.privacyLink}</h1>
           <p className="text-[14px] leading-relaxed text-[var(--text-secondary)]">
-            Plot boundaries, soil photos, voice notes, and harvest history are private by default and protected with row-level security. Nothing is shared with lenders, insurers, or partners unless a farmer explicitly grants time-limited consent.
+            Plot boundaries, soil photos, voice notes, and harvest history are private by default and protected with organization and ownership access controls. Nothing is shared with lenders, insurers, or partners unless a farmer explicitly grants time-limited consent.
           </p>
         </div>
 
@@ -68,6 +68,7 @@ export default function PrivacyPage() {
                   </div>
                   <button
                     type="button"
+                    data-testid={`withdraw-farmer-${f.id}`}
                     onClick={() => void withdrawFarmer(f)}
                     className="btn-outline inline-flex h-8 items-center gap-1 px-2.5 text-[11px] text-[var(--danger)] hover:bg-[var(--danger-soft)]"
                   >

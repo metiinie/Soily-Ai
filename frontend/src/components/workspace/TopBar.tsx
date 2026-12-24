@@ -87,10 +87,13 @@ export function TopBar({
         {isMachineTranslated(language) && (
           <span
             data-testid="translation-review-badge"
-            className="hidden sm:inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium"
+            title="NEEDS NATIVE REVIEW"
+            aria-label="NEEDS NATIVE REVIEW"
+            className="inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium whitespace-nowrap"
             style={{ backgroundColor: "var(--warn-soft)", color: "var(--warn)" }}
           >
-            NEEDS NATIVE REVIEW
+            <span className="sm:hidden">Review</span>
+            <span className="hidden sm:inline">NEEDS NATIVE REVIEW</span>
           </span>
         )}
 

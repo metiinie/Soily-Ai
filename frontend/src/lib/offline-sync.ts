@@ -1,6 +1,7 @@
 import type { PlotGeometry, Season } from "./types";
 
 const STORAGE_KEY = "soily_offline_drafts_v1";
+export const MAX_OFFLINE_PHOTO_DATA_URL_CHARS = 550_000;
 
 export interface RegisterPlotDraftPayload {
   client_draft_id?: string;
@@ -20,6 +21,7 @@ export interface RegisterPlotDraftPayload {
   problems: string;
   photo_storage_path?: string;
   photo_data_url?: string;
+  photo_omitted_size?: boolean;
   voice_answers?: Array<{
     question_key: "last_crop" | "inputs_used" | "problems";
     storage_path?: string;
@@ -48,6 +50,7 @@ export type OfflineDraft =
       created_at: string;
       status: "pending" | "syncing" | "failed";
       last_error?: string;
+      last_attempt_at?: string;
     }
   | {
       id: string;
@@ -56,6 +59,7 @@ export type OfflineDraft =
       created_at: string;
       status: "pending" | "syncing" | "failed";
       last_error?: string;
+      last_attempt_at?: string;
     };
 
 function readAll(): OfflineDraft[] {
@@ -92,11 +96,19 @@ function makeClientDraftId(): string {
 }
 
 export function enqueueRegistrationDraft(payload: RegisterPlotDraftPayload): OfflineDraft {
+  const safePhotoDataUrl =
+    payload.photo_data_url && payload.photo_data_url.length <= MAX_OFFLINE_PHOTO_DATA_URL_CHARS
+      ? payload.photo_data_url
+      : undefined;
+  const photoOmitted = Boolean(payload.photo_data_url && !safePhotoDataUrl);
+
   const draft: OfflineDraft = {
     id: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     kind: "register_plot",
     payload: {
       ...payload,
+      photo_data_url: safePhotoDataUrl,
+      ...(photoOmitted ? { photo_omitted_size: true } : {}),
       client_draft_id: payload.client_draft_id || makeClientDraftId(),
     },
     created_at: new Date().toISOString(),
@@ -164,30 +176,50 @@ export async function syncOfflineDrafts(): Promise<{
     const drafts = readAll();
     if (drafts.length === 0) return { synced: 0, failed: 0, remaining: 0 };
 
+    writeAll(drafts.map((d) => ({ ...d, status: "syncing" as const })));
+
     let synced = 0;
     let failed = 0;
     const remaining: OfflineDraft[] = [];
 
     for (const draft of drafts) {
+      let currentDraft: OfflineDraft = draft;
       try {
-        if (draft.kind === "register_plot") {
-          let photoPath = draft.payload.photo_storage_path;
-          if (!photoPath && draft.payload.photo_data_url) {
+        if (currentDraft.kind === "register_plot") {
+          let photoPath = currentDraft.payload.photo_storage_path;
+          if (!photoPath && currentDraft.payload.photo_data_url) {
             const form = new FormData();
-            form.append("file", dataUrlToBlob(draft.payload.photo_data_url), "soil-photo.jpg");
+            form.append(
+              "file",
+              dataUrlToBlob(currentDraft.payload.photo_data_url),
+              "soil-photo.jpg"
+            );
             const upRes = await fetch("/api/media/upload", { method: "POST", body: form });
             if (!upRes.ok) throw new Error(`Photo upload failed (${upRes.status})`);
             const upJson = (await upRes.json()) as { storage_path: string };
             photoPath = upJson.storage_path;
+            // Persist uploaded photo_storage_path immediately so retries do not duplicate uploads
+            currentDraft = {
+              ...currentDraft,
+              payload: {
+                ...currentDraft.payload,
+                photo_storage_path: photoPath,
+                photo_data_url: undefined,
+              },
+            };
           }
 
-          const { photo_data_url: _, ...apiPayload } = draft.payload;
+          const {
+            photo_data_url: _,
+            photo_omitted_size: _omit,
+            ...apiPayload
+          } = currentDraft.payload;
           const res = await fetch("/api/plots", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               ...apiPayload,
-              client_draft_id: draft.payload.client_draft_id || draft.id,
+              client_draft_id: currentDraft.payload.client_draft_id || currentDraft.id,
               ...(photoPath ? { photo_storage_path: photoPath } : {}),
             }),
           });
@@ -200,13 +232,13 @@ export async function syncOfflineDrafts(): Promise<{
           }
           synced += 1;
         } else {
-          const { plot_id, plot_name: _, ...bodyPayload } = draft.payload;
+          const { plot_id, plot_name: _, ...bodyPayload } = currentDraft.payload;
           const res = await fetch(`/api/plots/${plot_id}/harvest`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               ...bodyPayload,
-              client_draft_id: draft.payload.client_draft_id || draft.id,
+              client_draft_id: currentDraft.payload.client_draft_id || currentDraft.id,
             }),
           });
           if (res.status === 401) {
@@ -221,9 +253,10 @@ export async function syncOfflineDrafts(): Promise<{
       } catch (err) {
         failed += 1;
         remaining.push({
-          ...draft,
+          ...currentDraft,
           status: "failed",
           last_error: err instanceof Error ? err.message : "Sync failed",
+          last_attempt_at: new Date().toISOString(),
         });
       }
     }

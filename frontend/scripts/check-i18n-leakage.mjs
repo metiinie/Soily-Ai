@@ -60,6 +60,12 @@ for (const code of ["am", "om"]) {
     if (isCriticalKey(key) && val === enFlat[key].trim()) {
       criticalEnglishLeakage.push(`${key} (identical to English)`);
     }
+    if (
+      isCriticalKey(key) &&
+      (val.includes("NEEDS NATIVE REVIEW") || val.includes("[TRANSLATE"))
+    ) {
+      criticalEnglishLeakage.push(`${key} (untranslated placeholder tag)`);
+    }
   }
 
   if (criticalEnglishLeakage.length > 0) hasCriticalLeakage = true;
