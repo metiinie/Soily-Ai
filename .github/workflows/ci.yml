@@ -49,6 +49,7 @@ jobs:
           npm install
           npm audit --omit=dev --audit-level=high || true
           npm run i18n:export-csv
+          npm run i18n:audit
           npm run lint
           npx tsc --noEmit
           npm run build

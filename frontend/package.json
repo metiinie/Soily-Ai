@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "node scripts/lint.mjs",
     "test:e2e": "node scripts/run-e2e.mjs",
-    "i18n:export-csv": "node scripts/export-native-review-csv.mjs"
+    "i18n:export-csv": "node scripts/export-native-review-csv.mjs",
+    "i18n:audit": "node scripts/check-i18n-leakage.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
