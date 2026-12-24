@@ -452,6 +452,37 @@ CREATE TABLE IF NOT EXISTS consent_audit_logs (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS consent_audit_owner_idx ON consent_audit_logs (owner_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS system_state (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS daily_usage_counters (
+  day TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  scope_key TEXT NOT NULL,
+  count REAL NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (day, kind, scope_key)
+);
+
+CREATE TABLE IF NOT EXISTS webhook_events (
+  channel TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (channel, event_id)
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  scope TEXT NOT NULL,
+  key TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (owner_id, scope, key)
+);
 `;
 
 function withTransaction(db: DatabaseSync, fn: () => void): void {
@@ -950,6 +981,109 @@ export function closeAllSqliteConnectionsForTest(): void {
   dbCache.clear();
 }
 
+export function getSystemState(key: string): string | null {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT value FROM system_state WHERE key = ? LIMIT 1")
+    .get(key) as SqlRow | undefined;
+  return row ? String(row.value) : null;
+}
+
+export function setSystemState(key: string, value: string): void {
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO system_state (key, value, updated_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+  ).run(key, value, new Date().toISOString());
+}
+
+export function consumeDailyQuotaTransactional(params: {
+  day: string;
+  kind: string;
+  userId: string;
+  delta: number;
+  userCap: number;
+  globalCap: number;
+}):
+  | { allowed: true; remainingUser: number; remainingGlobal: number }
+  | { allowed: false; scope: "user" | "global"; limit: number } {
+  const db = getDb();
+  const userScopeKey = `user:${params.userId}`;
+  const globalScopeKey = "__global__";
+  const now = new Date().toISOString();
+  let outcome:
+    | { allowed: true; remainingUser: number; remainingGlobal: number }
+    | { allowed: false; scope: "user" | "global"; limit: number } = {
+    allowed: false,
+    scope: "global",
+    limit: params.globalCap,
+  };
+
+  withTransaction(db, () => {
+    const gRow = db
+      .prepare(
+        "SELECT count FROM daily_usage_counters WHERE day = ? AND kind = ? AND scope_key = ? LIMIT 1"
+      )
+      .get(params.day, params.kind, globalScopeKey) as SqlRow | undefined;
+    const uRow = db
+      .prepare(
+        "SELECT count FROM daily_usage_counters WHERE day = ? AND kind = ? AND scope_key = ? LIMIT 1"
+      )
+      .get(params.day, params.kind, userScopeKey) as SqlRow | undefined;
+
+    const currentGlobal = gRow ? Number(gRow.count) : 0;
+    const currentUser = uRow ? Number(uRow.count) : 0;
+    const nextGlobal = Math.round((currentGlobal + params.delta) * 100) / 100;
+    const nextUser = Math.round((currentUser + params.delta) * 100) / 100;
+
+    if (nextGlobal > params.globalCap) {
+      outcome = { allowed: false, scope: "global", limit: params.globalCap };
+      return;
+    }
+    if (nextUser > params.userCap) {
+      outcome = { allowed: false, scope: "user", limit: params.userCap };
+      return;
+    }
+
+    const upsert = db.prepare(
+      `INSERT INTO daily_usage_counters (day, kind, scope_key, count, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (day, kind, scope_key) DO UPDATE SET count = excluded.count, updated_at = excluded.updated_at`
+    );
+    upsert.run(params.day, params.kind, globalScopeKey, nextGlobal, now);
+    upsert.run(params.day, params.kind, userScopeKey, nextUser, now);
+
+    outcome = {
+      allowed: true,
+      remainingUser: Math.max(0, Math.round((params.userCap - nextUser) * 100) / 100),
+      remainingGlobal: Math.max(0, Math.round((params.globalCap - nextGlobal) * 100) / 100),
+    };
+  });
+
+  return outcome;
+}
+
+export function getDailyGlobalUsage(day: string): Record<"speech" | "llm" | "sms" | "ivr_minutes", number> {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      "SELECT kind, count FROM daily_usage_counters WHERE day = ? AND scope_key = '__global__'"
+    )
+    .all(day) as SqlRow[];
+  const out = { speech: 0, llm: 0, sms: 0, ivr_minutes: 0 };
+  for (const r of rows) {
+    const k = String(r.kind) as keyof typeof out;
+    if (k in out) out[k] = Number(r.count) || 0;
+  }
+  return out;
+}
+
+export function resetDailyUsageForTest(): void {
+  const db = getDb();
+  db.prepare("DELETE FROM daily_usage_counters").run();
+}
+
 function mapUserRow(row: SqlRow): StoredUser {
   return {
     id: String(row.id),
@@ -1338,7 +1472,12 @@ export class SqliteDataRepository implements DataRepository {
       last_crop: input.last_crop,
       inputs_used: input.inputs_used,
       problems: input.problems,
-      org_id: input.org_id !== undefined ? input.org_id : farmer.org_id ?? null,
+      org_id:
+        input.org_id !== undefined
+          ? input.org_id
+          : farmer.org_consent_at && farmer.org_id
+            ? farmer.org_id
+            : null,
       created_at: new Date().toISOString(),
     };
     db.prepare(
@@ -3067,5 +3206,64 @@ export class SqliteDataRepository implements DataRepository {
   async updateProfileLanguage(userId: string, language: Language): Promise<void> {
     const db = getDb();
     db.prepare("UPDATE users SET language = ? WHERE id = ?").run(language, userId);
+  }
+
+  async tryClaimWebhookEvent(channel: ChannelKind, eventId: string): Promise<boolean> {
+    const db = getDb();
+    const res = db
+      .prepare(
+        "INSERT OR IGNORE INTO webhook_events (channel, event_id, created_at) VALUES (?, ?, ?)"
+      )
+      .run(channel, eventId, new Date().toISOString());
+    return Number(res.changes) > 0;
+  }
+
+  async findIdempotentResource(
+    ownerId: string,
+    scope: string,
+    key: string
+  ): Promise<string | null> {
+    const db = getDb();
+    const row = db
+      .prepare(
+        "SELECT resource_id FROM idempotency_keys WHERE owner_id = ? AND scope = ? AND key = ? LIMIT 1"
+      )
+      .get(ownerId, scope, key) as SqlRow | undefined;
+    return row ? String(row.resource_id) : null;
+  }
+
+  async saveIdempotentResource(
+    ownerId: string,
+    scope: string,
+    key: string,
+    resourceId: string
+  ): Promise<void> {
+    const db = getDb();
+    db.prepare(
+      `INSERT OR IGNORE INTO idempotency_keys (owner_id, scope, key, resource_id, created_at)
+       VALUES (?, ?, ?, ?, ?)`
+    ).run(ownerId, scope, key, resourceId, new Date().toISOString());
+  }
+
+  async auditNullOrgPlots() {
+    const db = getDb();
+    const totalRow = db.prepare("SELECT COUNT(*) AS cnt FROM plots").get() as { cnt: number };
+    const nullRows = db
+      .prepare("SELECT id FROM plots WHERE org_id IS NULL ORDER BY created_at DESC")
+      .all() as SqlRow[];
+    const unconsentedRow = db
+      .prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM plots p
+         JOIN farmers f ON f.id = p.farmer_id
+         WHERE p.org_id IS NOT NULL AND f.org_consent_at IS NULL`
+      )
+      .get() as { cnt: number };
+    return {
+      total_plots: Number(totalRow.cnt),
+      null_org_plots: nullRows.length,
+      unconsented_farmer_plots: Number(unconsentedRow.cnt),
+      sample_null_plot_ids: nullRows.slice(0, 20).map((r) => String(r.id)),
+    };
   }
 }

@@ -1,14 +1,16 @@
 import http from "http";
 import { assertValidAgronomyRules } from "./agronomy/rules-engine";
+import { assertProductionChannelConfig } from "./channels";
 import { captureError } from "./monitoring/error-tracker";
 import { handleApiRequest } from "./router";
-import { loadCropCalendar } from "./watch/calendar-engine";
-import { loadAlertRules } from "./watch/watch-engine";
+import { assertValidCropCalendar } from "./watch/calendar-engine";
+import { assertValidAlertRules } from "./watch/watch-engine";
 
-// Fail loudly on startup if agronomy rules, crop calendar, or alert rules are missing/invalid.
+// Fail loudly on startup if agronomy rules, crop calendar, alert rules, or prod channels are invalid.
 const bootRules = assertValidAgronomyRules();
-const bootCal = loadCropCalendar();
-const bootAlertRules = loadAlertRules();
+const bootCal = assertValidCropCalendar();
+const bootAlertRules = assertValidAlertRules();
+assertProductionChannelConfig();
 console.log(
   `[soily-backend] loaded rules v${bootRules.rules_version} (${bootRules.source_system}, validated=${bootRules.validated}), calendar v${bootCal.calendar_version}, alerts v${bootAlertRules.rules_version}`
 );

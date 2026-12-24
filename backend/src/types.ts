@@ -709,6 +709,7 @@ export const CreatePlotSchema = z
     inputs_used: z.string().trim().max(240).default(""),
     problems: z.string().trim().max(300).default(""),
     photo_storage_path: z.string().optional(),
+    client_draft_id: z.string().trim().min(4).max(120).optional(),
     voice_answers: z
       .array(
         z.object({
@@ -740,6 +741,7 @@ export const HarvestCreateSchema = z.object({
   total_cost_etb: z.number().nonnegative().max(100000000),
   price_etb_per_quintal: z.number().nonnegative().max(1000000),
   estimated_yield_quintal: z.number().nonnegative().max(100000).nullable().optional(),
+  client_draft_id: z.string().trim().min(4).max(120).optional(),
 });
 
 export const ConsentScopeSchema = z.enum([

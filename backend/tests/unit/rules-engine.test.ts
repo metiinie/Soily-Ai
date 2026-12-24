@@ -3,10 +3,13 @@ import os from "os";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import {
+  assertValidAgronomyRules,
   generateSeasonPlan,
   getRulesMetadata,
   loadAgronomyRules,
 } from "../../src/agronomy/rules-engine";
+import { assertValidCropCalendar } from "../../src/watch/calendar-engine";
+import { assertValidAlertRules } from "../../src/watch/watch-engine";
 import type { Plot, SoilSnapshot } from "../../src/types";
 
 const samplePlot: Plot = {
@@ -108,6 +111,7 @@ describe("Agronomy rules engine", () => {
           rules_version: "2026.1-hafas",
           validated: true,
           source_system: "HaFAS",
+          source_note: "Validated by EIAR & MoA Soil Fertility Directorate for Amhara/Oromia tef.",
           crops: [
             {
               crop: "tef",
@@ -160,12 +164,101 @@ describe("Agronomy rules engine", () => {
     }
   });
 
-  it("rejects malformed rules files via Zod schema validation", async () => {
+  it("rejects malformed rules files and false validated=true metadata across rules, calendar, and alerts", async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "soily-bad-rules-"));
     const badPath = path.join(tmpDir, "bad.json");
+    const missingNotePath = path.join(tmpDir, "missing-note.json");
+    const sampleCalPath = path.join(tmpDir, "bad-cal.json");
+    const sampleAlertPath = path.join(tmpDir, "bad-alert.json");
     try {
       await fs.writeFile(badPath, JSON.stringify({ validated: "yes", crops: [] }), "utf-8");
       expect(() => loadAgronomyRules(badPath)).toThrow();
+
+      await fs.writeFile(
+        missingNotePath,
+        JSON.stringify({
+          rules_version: "2026.1-sample",
+          validated: true,
+          source_system: "HaFAS",
+          crops: [
+            {
+              crop: "tef",
+              status: "VALIDATED",
+              display_names: { en: "Tef", am: "ጤፍ", om: "Xaafii" },
+              suitability: {
+                ph_ideal_min: 5.5,
+                ph_ideal_max: 7.5,
+                ph_tolerable_min: 5.0,
+                ph_tolerable_max: 8.0,
+                preferred_textures: ["Clay"],
+                oc_min_g_kg: 10,
+              },
+              rules: [
+                {
+                  rule_id: "R1",
+                  status: "VALIDATED",
+                  condition: "always",
+                  text: "Test",
+                  reason_template: "Reason",
+                },
+              ],
+            },
+          ],
+        }),
+        "utf-8"
+      );
+      expect(() => assertValidAgronomyRules(missingNotePath)).toThrow(/sample|source_note/i);
+
+      await fs.writeFile(
+        sampleCalPath,
+        JSON.stringify({
+          calendar_version: "0.1.0-sample",
+          validated: true,
+          source_system: "SAMPLE",
+          crops: [
+            {
+              crop: "tef",
+              status: "SAMPLE",
+              total_days: 115,
+              stages: [
+                {
+                  stage_id: "s1",
+                  day_from: 0,
+                  day_to: 20,
+                  label: { en: "S1", am: "S1", om: "S1" },
+                  next_action: { en: "A1", am: "A1", om: "A1" },
+                  normal_rain_7d_mm_range: [10, 40],
+                  normal_ndvi_range: [0.2, 0.4],
+                },
+              ],
+            },
+          ],
+        }),
+        "utf-8"
+      );
+      expect(() => assertValidCropCalendar(sampleCalPath)).toThrow();
+
+      await fs.writeFile(
+        sampleAlertPath,
+        JSON.stringify({
+          rules_version: "0.1.0-sample",
+          validated: true,
+          source_system: "SAMPLE",
+          limits: { max_alerts_per_plot_per_day: 2, max_alerts_per_plot_per_week: 3 },
+          rules: [
+            {
+              rule_id: "W1",
+              alert_type: "dry_spell",
+              status: "SAMPLE",
+              condition: "dry_spell",
+              title: { en: "T", am: "T", om: "T" },
+              message_template: { en: "M", am: "M", om: "M" },
+            },
+          ],
+        }),
+        "utf-8"
+      );
+      expect(() => assertValidAlertRules(sampleAlertPath)).toThrow();
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }

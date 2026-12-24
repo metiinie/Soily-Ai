@@ -25,7 +25,7 @@ export function VoiceOrTextInput({
   inputType = "text",
   testId,
 }: VoiceOrTextInputProps) {
-  const { config, language, dict } = useApp();
+  const { config, language, dict, isOnline } = useApp();
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [recordedPath, setRecordedPath] = useState<string | null>(null);
@@ -142,11 +142,23 @@ export function VoiceOrTextInput({
           <button
             type="button"
             onClick={recording ? stopRecording : () => void startRecording()}
-            disabled={transcribing}
+            disabled={!isOnline || transcribing}
             data-testid={testId ? `${testId}-mic` : undefined}
-            title={recording ? dict.register.stopRecording : dict.register.micHoldOrTap}
-            aria-label={recording ? dict.register.stopRecording : dict.register.micHoldOrTap}
-            className={`flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border transition ${
+            title={
+              !isOnline
+                ? "Offline — type your answer below"
+                : recording
+                  ? dict.register.stopRecording
+                  : dict.register.micHoldOrTap
+            }
+            aria-label={
+              !isOnline
+                ? "Offline — type your answer below"
+                : recording
+                  ? dict.register.stopRecording
+                  : dict.register.micHoldOrTap
+            }
+            className={`flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border transition disabled:opacity-45 ${
               recording
                 ? "border-rose-500 bg-rose-600 text-white animate-pulse"
                 : "border-[var(--border-strong)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
@@ -163,6 +175,12 @@ export function VoiceOrTextInput({
           </button>
         )}
       </div>
+
+      {!isOnline && config.speechEnabled && (
+        <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+          {dict.app.syncOffline} — {dict.register.typeFallback}
+        </p>
+      )}
 
       {micError && (
         <p className="text-[11px]" style={{ color: "var(--warn)" }}>

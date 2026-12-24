@@ -1,4 +1,4 @@
-name: Soilly CI (Tests, Security Scans, Smoke Test & Restore Drill)
+name: Soilly CI (Tests, Security Scans, Smoke Test, Restore Drill & Mobile E2E)
 
 on:
   push:
@@ -43,11 +43,28 @@ jobs:
       - name: Smoke test live backend server
         run: node scripts/smoke-test.mjs
 
-      - name: Install frontend dependencies, typecheck & build
+      - name: Install frontend dependencies, lint, typecheck & build
         working-directory: frontend
         run: |
           npm install
           npm audit --omit=dev --audit-level=high || true
           npm run i18n:export-csv
+          npm run lint
           npx tsc --noEmit
           npm run build
+
+      - name: Run Playwright mobile (360px) E2E tests
+        working-directory: frontend
+        run: |
+          npx playwright install chromium --with-deps
+          npm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7

@@ -47,3 +47,17 @@ npm run restore -- --to /tmp/soily-restore-check
 
 ### Rehearsal Record (2026-12-24)
 - Automated backup + SQLite integrity restore drill executes on every push via `.github/workflows/ci.yml`.
+
+---
+
+## 4. Persistence, Durability & Offline Connectivity Boundaries
+
+- **Persistent vs. In-Memory State:**
+  - **SQLite-persisted (`soily.db`):** All farmer, plot, harvest, consent, audit, `model_switch_mode` (`system_state`), daily quota counters (`daily_usage_counters`), webhook deduplication (`webhook_events`), and client idempotency keys (`idempotency_keys`).
+  - **Bounded in-memory per process:** Sliding-window rate limiting (`rate-limiter.ts`), short-TTL weather/satellite provider caches (`providers/cache.ts`), and transient error/latency telemetry (`telemetry.ts`).
+- **Host Deployment Requirements:**
+  - Run a **single writable backend instance** against a persistent volume (`SOILY_DATA_DIR`, filesystem permissions `0700`/`0600` owned by the service user, volume-level encryption at rest).
+  - Recommended pilot targets: **RPO ≤ 24h** (daily automated `npm run backup` copied off-host) and **RTO ≤ 30 min** (`npm run restore` to a replacement host).
+- **Offline vs. Online Feature Boundaries:**
+  - **Works offline:** Viewing cached shell routes (`sw.js`), queueing plot registrations (with compressed photos) and harvest records (`offline-sync.ts`), and manual Lat/Lon coordinate entry (`PlotMap.tsx`).
+  - **Requires connectivity:** Live GIS soil snapshot fetch, season plan generation, voice STT/TTS (`VoiceOrTextInput` disables mic offline and falls back to typed input), and Ask Why explanations.

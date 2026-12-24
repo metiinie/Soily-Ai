@@ -17,6 +17,7 @@ test("Soily role-adaptive happy path: register -> soil/plan/harvest tabs -> voic
   await expect(page.getByTestId("demo-guidance-banner")).toBeVisible();
   await page.getByTestId("demo-farmer-btn").click();
   await page.waitForURL("/");
+  await expect(page.getByTestId("demo-guidance-banner")).toBeVisible();
 
   // 2. Register a new plot (3-beat flow)
   await page.getByTestId("sidebar-toggle-btn").click();
@@ -31,6 +32,10 @@ test("Soily role-adaptive happy path: register -> soil/plan/harvest tabs -> voic
   await page.getByRole("button", { name: "Next" }).click();
 
   await page.getByTestId("plot-name-input").fill("E2E Tef Field");
+  await page.getByTestId("manual-coords-toggle").click();
+  await page.getByTestId("manual-lat-input").fill("8.76");
+  await page.getByTestId("manual-lon-input").fill("38.99");
+  await page.getByTestId("manual-coords-apply").click();
   await page.getByTestId("map-mode-boundary").click();
   const map = page.getByTestId("plot-map");
   await expect(map).toBeVisible();

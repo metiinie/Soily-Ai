@@ -1,3 +1,5 @@
+import { getSystemState, setSystemState } from "../data/sqlite-repo";
+
 export const MIN_COMPLETED_SEASONS = 2;
 export const MIN_PLOTS_PER_CROP = 30;
 export const MIN_HOLDOUT_PLOTS = 10;
@@ -8,17 +10,18 @@ export const PROFIT_MODEL_VERSION = "profit-farmer-history-v1";
 
 export type ModelSwitchMode = "auto" | "baseline";
 
-let currentModelMode: ModelSwitchMode = "auto";
+const STATE_KEY = "model_switch_mode";
 
 export function getModelSwitchMode(): ModelSwitchMode {
-  return currentModelMode;
+  const persisted = getSystemState(STATE_KEY);
+  return persisted === "baseline" ? "baseline" : "auto";
 }
 
 export function setModelSwitchMode(mode: ModelSwitchMode): ModelSwitchMode {
-  currentModelMode = mode;
-  return currentModelMode;
+  setSystemState(STATE_KEY, mode);
+  return mode;
 }
 
 export function resetModelSwitchModeForTest(): void {
-  currentModelMode = "auto";
+  setSystemState(STATE_KEY, "auto");
 }

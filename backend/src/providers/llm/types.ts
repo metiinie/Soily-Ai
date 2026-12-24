@@ -56,7 +56,7 @@ export function serializeExplainContext(ctx: ExplainContext): string {
     : "No photo cues recorded.";
 
   const planSummary = ctx.plan
-    ? `Season: ${ctx.plan.season} ${ctx.plan.year}; Top crop: ${ctx.plan.crop}; Source: ${ctx.plan.source_system || "SAMPLE"} (${ctx.plan.rules_version}); Validated: ${ctx.plan.validated}; Guidance: ${ctx.plan.recommendations
+    ? `Season: ${ctx.plan.season} ${ctx.plan.year}; Top crop: ${ctx.plan.crop}; Source: ${ctx.plan.source_system || "SAMPLE"} (${ctx.plan.rules_version}); Validated: ${ctx.plan.validated}${!ctx.plan.validated ? " [DEMO GUIDANCE, NOT VALIDATED]" : ""}; Guidance: ${ctx.plan.recommendations
         .map((r) => {
           const fert = r.fertilizer_package?.length
             ? ` [Package: ${r.fertilizer_package.map((f) => `${f.product} ${f.rate_kg_per_ha} kg/ha (${f.plot_total_kg} kg for plot) ${f.timing}`).join(", ")}]`

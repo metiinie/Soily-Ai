@@ -516,6 +516,7 @@ export function PlotWorkspace({ plotId: id, defaultTab = "plan" }: PlotWorkspace
           <ArtifactPanel activeTab={activeTab} onTabChange={setActiveTab}>
             {activeTab === "plan" && (
               <ArtifactPlanTab
+                key={`plan-${plot.id}`}
                 plan={plan}
                 thisWeek={thisWeek}
                 latestAlert={latestWatchAlert}
@@ -536,6 +537,7 @@ export function PlotWorkspace({ plotId: id, defaultTab = "plan" }: PlotWorkspace
 
             {activeTab === "soil" && (
               <ArtifactSoilTab
+                key={`soil-${plot.id}`}
                 plotId={plot.id}
                 snapshot={snapshot}
                 calibrations={calibrations}
@@ -558,6 +560,7 @@ export function PlotWorkspace({ plotId: id, defaultTab = "plan" }: PlotWorkspace
 
             {activeTab === "watch" && (
               <ArtifactWatchTab
+                key={`watch-${plot.id}`}
                 plot={plot}
                 thisWeek={thisWeek}
                 indicators={indicators}
@@ -576,6 +579,7 @@ export function PlotWorkspace({ plotId: id, defaultTab = "plan" }: PlotWorkspace
 
             {activeTab === "harvest" && (
               <ArtifactHarvestTab
+                key={`harvest-${plot.id}`}
                 plot={plot}
                 harvests={harvests}
                 harvestSummary={harvestSummary}
@@ -586,6 +590,7 @@ export function PlotWorkspace({ plotId: id, defaultTab = "plan" }: PlotWorkspace
 
             {activeTab === "map" && (
               <ArtifactMapTab
+                key={`map-${plot.id}`}
                 plot={plot}
                 isAgent={isAgent}
                 channelLinks={channelLinks}

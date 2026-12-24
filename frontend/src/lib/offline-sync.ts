@@ -3,11 +3,14 @@ import type { PlotGeometry, Season } from "./types";
 const STORAGE_KEY = "soily_offline_drafts_v1";
 
 export interface RegisterPlotDraftPayload {
+  client_draft_id?: string;
   farmer_id?: string;
   new_farmer?: {
     name: string;
     village_or_woreda: string;
     consent: true;
+    org_id?: string | null;
+    org_consent?: boolean;
   };
   name: string;
   geometry: PlotGeometry;
@@ -25,6 +28,7 @@ export interface RegisterPlotDraftPayload {
 }
 
 export interface HarvestDraftPayload {
+  client_draft_id?: string;
   plot_id: string;
   plot_name?: string;
   season: Season;
@@ -80,11 +84,21 @@ export function listOfflineDrafts(): OfflineDraft[] {
   return readAll();
 }
 
+function makeClientDraftId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `cid-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
 export function enqueueRegistrationDraft(payload: RegisterPlotDraftPayload): OfflineDraft {
   const draft: OfflineDraft = {
     id: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     kind: "register_plot",
-    payload,
+    payload: {
+      ...payload,
+      client_draft_id: payload.client_draft_id || makeClientDraftId(),
+    },
     created_at: new Date().toISOString(),
     status: "pending",
   };
@@ -96,7 +110,10 @@ export function enqueueHarvestDraft(payload: HarvestDraftPayload): OfflineDraft 
   const draft: OfflineDraft = {
     id: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     kind: "record_harvest",
-    payload,
+    payload: {
+      ...payload,
+      client_draft_id: payload.client_draft_id || makeClientDraftId(),
+    },
     created_at: new Date().toISOString(),
     status: "pending",
   };
@@ -175,9 +192,13 @@ export async function syncOfflineDrafts(): Promise<{
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               ...apiPayload,
+              client_draft_id: draft.payload.client_draft_id || draft.id,
               ...(photoPath ? { photo_storage_path: photoPath } : {}),
             }),
           });
+          if (res.status === 401) {
+            throw new Error("Session expired — sign in to sync drafts");
+          }
           if (!res.ok) {
             const body = (await res.json().catch(() => ({}))) as { error?: string };
             throw new Error(body.error || `Sync failed (${res.status})`);
@@ -188,8 +209,14 @@ export async function syncOfflineDrafts(): Promise<{
           const res = await fetch(`/api/plots/${plot_id}/harvest`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(bodyPayload),
+            body: JSON.stringify({
+              ...bodyPayload,
+              client_draft_id: draft.payload.client_draft_id || draft.id,
+            }),
           });
+          if (res.status === 401) {
+            throw new Error("Session expired — sign in to sync drafts");
+          }
           if (!res.ok) {
             const body = (await res.json().catch(() => ({}))) as { error?: string };
             throw new Error(body.error || `Sync failed (${res.status})`);

@@ -44,17 +44,43 @@ const AlertRuleSchema = z.object({
   message_template: LocalizedStringSchema,
 });
 
-export const AlertRulesFileSchema = z.object({
-  rules_version: z.string().min(1),
-  validated: z.boolean(),
-  source_system: z.string().default("SAMPLE"),
-  source_note: z.string().optional(),
-  limits: z.object({
-    max_alerts_per_plot_per_day: z.number().int().positive().default(2),
-    max_alerts_per_plot_per_week: z.number().int().positive().default(3),
-  }),
-  rules: z.array(AlertRuleSchema).min(1),
-});
+export const AlertRulesFileSchema = z
+  .object({
+    rules_version: z.string().min(1),
+    validated: z.boolean(),
+    source_system: z.string().default("SAMPLE"),
+    source_note: z.string().optional(),
+    limits: z.object({
+      max_alerts_per_plot_per_day: z.number().int().positive().default(2),
+      max_alerts_per_plot_per_week: z.number().int().positive().default(3),
+    }),
+    rules: z.array(AlertRuleSchema).min(1),
+  })
+  .superRefine((data, ctx) => {
+    if (data.validated && data.source_system.trim().toUpperCase() === "SAMPLE") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["source_system"],
+        message: "Validated alert rules cannot use source_system='SAMPLE'.",
+      });
+    }
+    if (data.validated && /sample/i.test(data.rules_version)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["rules_version"],
+        message: "Validated alert rules cannot contain 'sample' in rules_version.",
+      });
+    }
+    data.rules.forEach((r, idx) => {
+      if (data.validated && r.status.trim().toUpperCase() === "SAMPLE") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["rules", idx, "status"],
+          message: `Alert rule ${r.rule_id} still has status='SAMPLE' while validated=true.`,
+        });
+      }
+    });
+  });
 
 export type AlertRulesFile = z.infer<typeof AlertRulesFileSchema>;
 
@@ -80,6 +106,10 @@ export function loadAlertRules(customPath?: string): AlertRulesFile {
   const raw = fs.readFileSync(filePath, "utf-8");
   const json = JSON.parse(raw) as unknown;
   return AlertRulesFileSchema.parse(json);
+}
+
+export function assertValidAlertRules(customPath?: string): AlertRulesFile {
+  return loadAlertRules(customPath);
 }
 
 function interpolate(template: string, vars: Record<string, string | number>): string {

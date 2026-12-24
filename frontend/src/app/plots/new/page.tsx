@@ -13,7 +13,7 @@ import {
   enqueueRegistrationDraft,
   isLikelyNetworkError,
 } from "@/lib/offline-sync";
-import type { Farmer, PlotGeometry } from "@/lib/types";
+import type { Farmer, Organization, OrgMemberRole, PlotGeometry } from "@/lib/types";
 
 const PlotMap = dynamic(() => import("@/components/PlotMap"), { ssr: false });
 
@@ -28,6 +28,9 @@ export default function NewPlotPage() {
   const [farmerName, setFarmerName] = useState("");
   const [village, setVillage] = useState("");
   const [consent, setConsent] = useState(false);
+  const [orgs, setOrgs] = useState<Array<Organization & { my_role: OrgMemberRole }>>([]);
+  const [selectedOrgId, setSelectedOrgId] = useState("");
+  const [orgConsent, setOrgConsent] = useState(false);
 
   const [plotName, setPlotName] = useState("");
   const [geometry, setGeometry] = useState<PlotGeometry>({
@@ -78,6 +81,17 @@ export default function NewPlotPage() {
         }
       })
       .catch(() => {});
+
+    fetch("/api/orgs", { cache: "no-store" })
+      .then(async (res) => {
+        if (res.ok) {
+          const data = (await res.json()) as {
+            organizations?: Array<Organization & { my_role: OrgMemberRole }>;
+          };
+          setOrgs((data.organizations || []).filter((o) => o.my_role !== "member"));
+        }
+      })
+      .catch(() => {});
   }, [router, user?.role]);
 
   const handlePhotoChange = async (file: File | null) => {
@@ -125,7 +139,12 @@ export default function NewPlotPage() {
       return;
     }
 
+    const clientDraftId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `reg-${Date.now()}`;
     const basePayload = {
+      client_draft_id: clientDraftId,
       ...(farmerMode === "existing"
         ? { farmer_id: selectedFarmerId }
         : {
@@ -133,6 +152,9 @@ export default function NewPlotPage() {
               name: farmerName.trim(),
               village_or_woreda: village.trim(),
               consent: true as const,
+              ...(selectedOrgId
+                ? { org_id: selectedOrgId, org_consent: orgConsent }
+                : {}),
             },
           }),
       name: plotName.trim(),
@@ -319,6 +341,44 @@ export default function NewPlotPage() {
                       />
                       <span className="leading-relaxed">{dict.register.consentLabel}</span>
                     </label>
+
+                    {orgs.length > 0 && (
+                      <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] p-3.5 text-[12px]">
+                        <label className="block font-medium text-[var(--text-secondary)]">
+                          {dict.orgs.selectOrg} (optional)
+                        </label>
+                        <select
+                          value={selectedOrgId}
+                          onChange={(e) => {
+                            setSelectedOrgId(e.target.value);
+                            if (!e.target.value) setOrgConsent(false);
+                          }}
+                          data-testid="org-select"
+                          className="input-minimal w-full h-10 px-3 text-[13px]"
+                        >
+                          <option value="">Private only (no organization)</option>
+                          {orgs.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.name} ({o.org_type})
+                            </option>
+                          ))}
+                        </select>
+                        {selectedOrgId && (
+                          <label className="flex items-start gap-2 text-[12px] text-[var(--text-secondary)] cursor-pointer pt-1">
+                            <input
+                              type="checkbox"
+                              checked={orgConsent}
+                              onChange={(e) => setOrgConsent(e.target.checked)}
+                              data-testid="org-consent-checkbox"
+                              className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                            />
+                            <span className="leading-relaxed">
+                              Farmer consented to share plot and harvest summaries with this organization.
+                            </span>
+                          </label>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 

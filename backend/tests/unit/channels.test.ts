@@ -2,7 +2,7 @@ import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { limitToTwoSentences } from "../../src/channels";
+import { assertProductionChannelConfig, limitToTwoSentences } from "../../src/channels";
 import { LiveIvrGatewayAdapter } from "../../src/channels/ivr";
 import { LiveSmsGatewayAdapter } from "../../src/channels/sms";
 import { resetUsageCapsForTest } from "../../src/limits/usage-caps";
@@ -298,5 +298,109 @@ describe("Phase 3 Channels: Telegram voice, SMS & IVR mocks, opt-in/out, read-ba
     expect(spend.usage.ivrMinutesGlobalToday).toBeCloseTo(0.8, 1);
     expect(spend.usage.estimatedSpendEtb).toBeGreaterThan(0);
     expect(spend.recentLogs.length).toBeGreaterThan(0);
+  });
+
+  it("rejects unauthorized or replayed webhooks and fails closed in production for unconfigured live channels", async () => {
+    process.env.TELEGRAM_WEBHOOK_SECRET = "tg-secret-xyz";
+    process.env.CHANNEL_WEBHOOK_SECRET = "ch-secret-xyz";
+
+    // Wrong Telegram secret -> 403
+    const badTg = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/channels/webhook/telegram", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-telegram-bot-api-secret-token": "wrong",
+        },
+        body: JSON.stringify({ external_user_id: "tg-chat-101", text: "Hi" }),
+      })
+    );
+    expect(badTg.status).toBe(403);
+
+    // Wrong SMS secret -> 403
+    const badSms = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/channels/webhook/sms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone_e164: "+251922334455", text: "START" }),
+      })
+    );
+    expect(badSms.status).toBe(403);
+
+    // Replay event deduplication on Telegram update_id
+    const loginRes = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "farmer@soily.demo", password: "demo-password" }),
+      })
+    );
+    const cookie = (loginRes.headers.get("set-cookie") || "").split(";")[0];
+    const plotsRes = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/plots", { headers: { cookie } })
+    );
+    const { plots } = (await plotsRes.json()) as { plots: Array<{ id: string }> };
+    await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/channels/links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify({
+          plot_id: plots[0].id,
+          channel: "telegram",
+          phone_e164: "+251911556677",
+          external_user_id: "tg-dedup-1",
+          language: "en",
+          opt_in_now: true,
+        }),
+      })
+    );
+
+    const firstEvt = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/channels/webhook/telegram", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-telegram-bot-api-secret-token": "tg-secret-xyz",
+        },
+        body: JSON.stringify({
+          update_id: 998877,
+          message: { chat: { id: "tg-dedup-1" }, text: "WHY" },
+        }),
+      })
+    );
+    expect(firstEvt.status).toBe(200);
+
+    const replayEvt = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/channels/webhook/telegram", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-telegram-bot-api-secret-token": "tg-secret-xyz",
+        },
+        body: JSON.stringify({
+          update_id: 998877,
+          message: { chat: { id: "tg-dedup-1" }, text: "WHY" },
+        }),
+      })
+    );
+    expect(replayEvt.status).toBe(200);
+    expect(((await replayEvt.json()) as { duplicate: boolean }).duplicate).toBe(true);
+
+    // Production fail-closed guard when SMS_PROVIDER=live without gateway agreement
+    process.env.SOILY_ENV = "production";
+    process.env.SMS_PROVIDER = "live";
+    process.env.SMS_GATEWAY_AGREEMENT = "false";
+    expect(() => assertProductionChannelConfig()).toThrow(/SMS_GATEWAY_AGREEMENT/);
+    const prodBlockedSms = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/channels/webhook/sms", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-channel-webhook-secret": "ch-secret-xyz",
+        },
+        body: JSON.stringify({ phone_e164: "+251922334455", text: "START" }),
+      })
+    );
+    expect(prodBlockedSms.status).toBe(503);
   });
 });

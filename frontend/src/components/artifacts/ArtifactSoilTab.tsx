@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Camera, FlaskConical, RefreshCw, Upload } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { ConfidenceDot } from "@/components/ui/ConfidenceDot";
@@ -59,6 +59,22 @@ export function ArtifactSoilTab({
   );
   const [savingCues, setSavingCues] = useState(false);
   const [cuesSaved, setCuesSaved] = useState(false);
+  const lastSnapshotIdRef = useRef<string | null>(snapshot?.id ?? null);
+
+  useEffect(() => {
+    setShowAllMetrics(isAgent);
+  }, [isAgent]);
+
+  useEffect(() => {
+    if (!snapshot || snapshot.id === lastSnapshotIdRef.current) return;
+    lastSnapshotIdRef.current = snapshot.id;
+    if (snapshot.photo_cues) {
+      setCueColour(snapshot.photo_cues.colour || "Dark brown");
+      setCueSurface(snapshot.photo_cues.surface_condition || "Crumbly / tilled");
+      setCueErosion(snapshot.photo_cues.erosion_signs || "None visible");
+      setCueConfidence(snapshot.photo_cues.confidence || "low");
+    }
+  }, [snapshot]);
 
   const [calSource, setCalSource] = useState<"lab" | "test_strip">("lab");
   const [calPh, setCalPh] = useState("");

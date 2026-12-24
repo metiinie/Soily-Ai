@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "node scripts/lint.mjs",
     "test:e2e": "node scripts/run-e2e.mjs",
     "i18n:export-csv": "node scripts/export-native-review-csv.mjs"
   },

@@ -37,7 +37,12 @@ export function HarvestModal({ plot, plan, onClose, onSaved }: HarvestModalProps
       return;
     }
     const est = estYieldQ.trim() ? parseFloat(estYieldQ) : null;
+    const clientDraftId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `hv-${Date.now()}`;
     const body = {
+      client_draft_id: clientDraftId,
       season,
       year: new Date().getFullYear(),
       crop: crop.trim() || "tef",

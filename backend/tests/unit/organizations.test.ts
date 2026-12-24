@@ -181,4 +181,75 @@ describe("Phase 4 Organizations & Performance Analytics", () => {
     expect(myPdfRes.status).toBe(200);
     expect(myPdfRes.headers.get("content-type")).toBe("application/pdf");
   });
+
+  it("enforces admin-only org invites, idempotent duplicate membership, 404 unknown email, and blocks unauthorized org_id on plot creation", async () => {
+    const adminLogin = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "admin@soily.demo", password: "demo-password" }),
+      })
+    );
+    const adminCookie = (adminLogin.headers.get("set-cookie") || "").split(";")[0];
+
+    const memberLogin = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "farmer@soily.demo", password: "demo-password" }),
+      })
+    );
+    const memberCookie = (memberLogin.headers.get("set-cookie") || "").split(";")[0];
+
+    // Non-admin cannot invite members (403)
+    const nonAdminInvite = await handleApiRequest(
+      new Request(`http://127.0.0.1:4000/api/orgs/${DEMO_COOP_ORG_ID}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie: memberCookie },
+        body: JSON.stringify({ email: "agent@soily.demo", role: "agent" }),
+      })
+    );
+    expect(nonAdminInvite.status).toBe(403);
+
+    // Unknown user email returns 404
+    const unknownInvite = await handleApiRequest(
+      new Request(`http://127.0.0.1:4000/api/orgs/${DEMO_COOP_ORG_ID}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ email: "nobody@soily.demo", role: "agent" }),
+      })
+    );
+    expect(unknownInvite.status).toBe(404);
+
+    // Duplicate invite is idempotent (201)
+    const dupInvite = await handleApiRequest(
+      new Request(`http://127.0.0.1:4000/api/orgs/${DEMO_COOP_ORG_ID}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ email: "agent@soily.demo", role: "agent" }),
+      })
+    );
+    expect(dupInvite.status).toBe(201);
+
+    // Member/non-agent cannot assign plot to an org via client-supplied org_id (403)
+    const spoofedOrgPlot = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/plots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie: memberCookie },
+        body: JSON.stringify({
+          new_farmer: {
+            name: "Spoofed Org Farmer",
+            village_or_woreda: "Ada'a",
+            consent: true,
+            org_id: DEMO_COOP_ORG_ID,
+            org_consent: true,
+          },
+          name: "Unauthorized Org Plot",
+          geometry: { type: "Point", coordinates: [38.98, 8.75] },
+          area_ha: 0.5,
+        }),
+      })
+    );
+    expect(spoofedOrgPlot.status).toBe(403);
+  });
 });

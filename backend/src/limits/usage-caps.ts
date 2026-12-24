@@ -1,17 +1,10 @@
+import {
+  consumeDailyQuotaTransactional,
+  getDailyGlobalUsage,
+  resetDailyUsageForTest,
+} from "../data/sqlite-repo";
+
 export type QuotaKind = "speech" | "llm" | "sms" | "ivr_minutes";
-
-interface DailyCounter {
-  day: string;
-  global: number;
-  byUser: Map<string, number>;
-}
-
-const counters: Record<QuotaKind, DailyCounter> = {
-  speech: { day: "", global: 0, byUser: new Map() },
-  llm: { day: "", global: 0, byUser: new Map() },
-  sms: { day: "", global: 0, byUser: new Map() },
-  ivr_minutes: { day: "", global: 0, byUser: new Map() },
-};
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
@@ -49,16 +42,6 @@ export function getCapLimits() {
   };
 }
 
-function syncDay(kind: QuotaKind, day: string): DailyCounter {
-  const bucket = counters[kind];
-  if (bucket.day !== day) {
-    bucket.day = day;
-    bucket.global = 0;
-    bucket.byUser.clear();
-  }
-  return bucket;
-}
-
 function getCapsForKind(kind: QuotaKind, limits: ReturnType<typeof getCapLimits>) {
   if (kind === "speech") {
     return { userCap: limits.speechPerUserDay, globalCap: limits.speechGlobalDay };
@@ -81,50 +64,41 @@ export function checkAndConsumeQuota(
   | { allowed: false; scope: "user" | "global"; limit: number; error: string } {
   const limits = getCapLimits();
   const { userCap, globalCap } = getCapsForKind(kind, limits);
-  const bucket = syncDay(kind, todayUtc());
-  const delta = Math.max(0, amount);
+  const res = consumeDailyQuotaTransactional({
+    day: todayUtc(),
+    kind,
+    userId,
+    delta: Math.max(0, amount),
+    userCap,
+    globalCap,
+  });
 
-  const userCount = bucket.byUser.get(userId) ?? 0;
-  if (bucket.global + delta > globalCap) {
+  if (!res.allowed) {
     return {
       allowed: false,
-      scope: "global",
-      limit: globalCap,
-      error: `Daily ${kind} spending cap reached (${globalCap}/day). Please try again tomorrow.`,
-    };
-  }
-  if (userCount + delta > userCap) {
-    return {
-      allowed: false,
-      scope: "user",
-      limit: userCap,
-      error: `Daily ${kind} limit reached for this account (${userCap}/day).`,
+      scope: res.scope,
+      limit: res.limit,
+      error:
+        res.scope === "global"
+          ? `Daily ${kind} spending cap reached (${res.limit}/day). Please try again tomorrow.`
+          : `Daily ${kind} limit reached for this account (${res.limit}/day).`,
     };
   }
 
-  bucket.global = Math.round((bucket.global + delta) * 100) / 100;
-  bucket.byUser.set(userId, Math.round((userCount + delta) * 100) / 100);
-  return {
-    allowed: true,
-    remainingUser: Math.max(0, Math.round((userCap - (userCount + delta)) * 100) / 100),
-    remainingGlobal: Math.max(0, Math.round((globalCap - bucket.global) * 100) / 100),
-  };
+  return res;
 }
 
 export function getUsageCapsStatus() {
   const day = todayUtc();
-  const speechBucket = syncDay("speech", day);
-  const llmBucket = syncDay("llm", day);
-  const smsBucket = syncDay("sms", day);
-  const ivrBucket = syncDay("ivr_minutes", day);
   const limits = getCapLimits();
+  const usageCounts = getDailyGlobalUsage(day);
 
   const estimatedSpendEtb =
     Math.round(
-      (speechBucket.global * limits.costPerSpeechEtb +
-        llmBucket.global * limits.costPerLlmEtb +
-        smsBucket.global * limits.costPerSmsEtb +
-        ivrBucket.global * limits.costPerIvrMinuteEtb) *
+      (usageCounts.speech * limits.costPerSpeechEtb +
+        usageCounts.llm * limits.costPerLlmEtb +
+        usageCounts.sms * limits.costPerSmsEtb +
+        usageCounts.ivr_minutes * limits.costPerIvrMinuteEtb) *
         100
     ) / 100;
 
@@ -137,10 +111,10 @@ export function getUsageCapsStatus() {
     day,
     limits,
     usage: {
-      speechGlobalToday: speechBucket.global,
-      llmGlobalToday: llmBucket.global,
-      smsGlobalToday: smsBucket.global,
-      ivrMinutesGlobalToday: ivrBucket.global,
+      speechGlobalToday: usageCounts.speech,
+      llmGlobalToday: usageCounts.llm,
+      smsGlobalToday: usageCounts.sms,
+      ivrMinutesGlobalToday: usageCounts.ivr_minutes,
       estimatedSpendEtb,
     },
     costBudgets: {
@@ -155,8 +129,5 @@ export function getUsageCapsStatus() {
 }
 
 export function resetUsageCapsForTest(): void {
-  counters.speech = { day: "", global: 0, byUser: new Map() };
-  counters.llm = { day: "", global: 0, byUser: new Map() };
-  counters.sms = { day: "", global: 0, byUser: new Map() };
-  counters.ivr_minutes = { day: "", global: 0, byUser: new Map() };
+  resetDailyUsageForTest();
 }

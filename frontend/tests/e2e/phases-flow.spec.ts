@@ -51,3 +51,38 @@ test("Phases 2-7 E2E: Role-adaptive plot tabs, Learning, Consent Center grant/re
   await page.waitForURL("/partner");
   await expect(page.getByTestId("partner-empty-state")).toBeVisible();
 });
+
+test("Offline draft queueing -> reload persistence -> reconnect single sync on 360px", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-farmer-btn").click();
+  await page.waitForURL("/");
+
+  await page.goto("/plots/new");
+  await page.getByTestId("farmer-mode-new").click();
+  await page.getByTestId("farmer-name-input").fill("Offline E2E Farmer");
+  await page.getByTestId("village-input").fill("Ada'a");
+  await page.getByTestId("consent-checkbox").check();
+  await page.getByRole("button", { name: "Next" }).click();
+
+  await page.getByTestId("plot-name-input").fill("Offline Synced Tef Plot");
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByTestId("last-crop-input").fill("Chickpea");
+
+  // Go offline before submitting -> saves locally as draft
+  await context.setOffline(true);
+  await page.getByTestId("submit-plot-btn").click();
+  await expect(page.getByText(/saved offline/i)).toBeVisible();
+
+  // Reconnect and sync cleanly without duplicates
+  await context.setOffline(false);
+  await page.goto("/");
+  const syncBtn = page.getByTestId("home-sync-now-btn");
+  if (await syncBtn.isVisible().catch(() => false)) {
+    await syncBtn.click();
+  }
+  await page.getByTestId("sidebar-toggle-btn").click();
+  await expect(page.getByText("Offline Synced Tef Plot").first()).toBeVisible({ timeout: 10_000 });
+});

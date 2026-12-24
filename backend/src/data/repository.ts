@@ -358,5 +358,20 @@ export interface DataRepository {
 
   updateProfileLanguage(userId: string, language: Language): Promise<void>;
   updateUserRole?(userId: string, role: Role): Promise<void>;
+
+  tryClaimWebhookEvent(channel: ChannelKind, eventId: string): Promise<boolean>;
+  findIdempotentResource(ownerId: string, scope: string, key: string): Promise<string | null>;
+  saveIdempotentResource(
+    ownerId: string,
+    scope: string,
+    key: string,
+    resourceId: string
+  ): Promise<void>;
+  auditNullOrgPlots(): Promise<{
+    total_plots: number;
+    null_org_plots: number;
+    unconsented_farmer_plots: number;
+    sample_null_plot_ids: string[];
+  }>;
 }
 

@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import { Crosshair, MapPin, Pentagon, Trash2, Check, Undo2 } from "lucide-react";
-import { calculatePolygonAreaHa } from "@/lib/geo";
+import { calculatePolygonAreaHa, getGeometryCentroid } from "@/lib/geo";
 import type { PlotGeometry } from "@/lib/types";
 import { useApp } from "./AppContext";
 
@@ -28,6 +28,10 @@ export default function PlotMap({
   const [polyPoints, setPolyPoints] = useState<[number, number][]>([]);
   const [polygonDone, setPolygonDone] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<string>("");
+  const centroidInit = getGeometryCentroid(geometry);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualLat, setManualLat] = useState(String(centroidInit.lat));
+  const [manualLon, setManualLon] = useState(String(centroidInit.lon));
 
   const modeRef = useRef(mode);
   modeRef.current = mode;
@@ -41,16 +45,21 @@ export default function PlotMap({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const initialCenter: [number, number] =
-      geometry.type === "Point"
-        ? [geometry.coordinates[1], geometry.coordinates[0]]
-        : [9.03, 38.74];
+    const centroid = getGeometryCentroid(geometry);
+    const initialCenter: [number, number] = [centroid.lat, centroid.lon];
 
     const map = L.map(containerRef.current, {
       center: initialCenter,
       zoom: 12,
       zoomControl: true,
     });
+
+    if (geometry.type === "Polygon" && geometry.coordinates[0]?.length >= 3) {
+      const bounds = L.latLngBounds(
+        geometry.coordinates[0].map(([lon, lat]) => [lat, lon] as [number, number])
+      );
+      map.fitBounds(bounds, { padding: [20, 20], maxZoom: 16 });
+    }
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap",
@@ -227,16 +236,72 @@ export default function PlotMap({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={handleUseGps}
-          data-testid="map-gps-btn"
-          className="btn-outline inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[12px]"
-        >
-          <Crosshair className="h-3.5 w-3.5 text-[var(--accent)]" />
-          <span>{dict.register.useGps}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setManualOpen((v) => !v)}
+            data-testid="manual-coords-toggle"
+            className="btn-outline inline-flex min-h-[36px] items-center px-2.5 text-[11.5px]"
+          >
+            Lat/Lon
+          </button>
+          <button
+            type="button"
+            onClick={handleUseGps}
+            data-testid="map-gps-btn"
+            className="btn-outline inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[12px]"
+          >
+            <Crosshair className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>{dict.register.useGps}</span>
+          </button>
+        </div>
       </div>
+
+      {manualOpen && (
+        <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--bg-subtle)] p-2.5 text-[12px]">
+          <input
+            type="number"
+            step="any"
+            value={manualLat}
+            onChange={(e) => setManualLat(e.target.value)}
+            placeholder="Lat (e.g. 8.75)"
+            aria-label="Latitude"
+            data-testid="manual-lat-input"
+            className="input-minimal h-9 px-2.5 tabular-nums"
+          />
+          <input
+            type="number"
+            step="any"
+            value={manualLon}
+            onChange={(e) => setManualLon(e.target.value)}
+            placeholder="Lon (e.g. 38.98)"
+            aria-label="Longitude"
+            data-testid="manual-lon-input"
+            className="input-minimal h-9 px-2.5 tabular-nums"
+          />
+          <button
+            type="button"
+            data-testid="manual-coords-apply"
+            onClick={() => {
+              const lat = Number(manualLat);
+              const lon = Number(manualLon);
+              if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+                setGpsStatus("Enter valid lat (-90..90) and lon (-180..180)");
+                return;
+              }
+              setMode("pin");
+              setPolyPoints([]);
+              setPolygonDone(false);
+              onGeometryChange({ type: "Point", coordinates: [lon, lat] });
+              mapRef.current?.setView([lat, lon], 15);
+              setGpsStatus(`${lat.toFixed(4)}, ${lon.toFixed(4)}`);
+            }}
+            className="btn-primary h-9 px-3 text-[12px]"
+          >
+            {dict.app.save}
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
         <span>

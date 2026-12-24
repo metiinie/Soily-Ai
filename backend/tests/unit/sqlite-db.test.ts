@@ -3,6 +3,8 @@ import os from "os";
 import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
 import { closeAllSqliteConnectionsForTest, getRepository } from "../../src/data";
+import { getModelSwitchMode, setModelSwitchMode } from "../../src/learning/model-registry";
+import { checkAndConsumeQuota, getUsageCapsStatus } from "../../src/limits/usage-caps";
 import { handleApiRequest } from "../../src/router";
 
 describe("Local SQLite database persistence, legacy migration, and org linkage", () => {
@@ -139,5 +141,98 @@ describe("Local SQLite database persistence, legacy migration, and org linkage",
     const plots = await repo.listPlots("u-legacy-1");
     expect(plots).toHaveLength(1);
     expect(plots[0].name).toBe("Legacy Plot");
+  });
+
+  it("persists model switch mode and daily usage quotas across restarts, enforces idempotent plot/harvest creation, and runs null-org audit", async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "soily-sqlite-ops-"));
+    tempDirs.push(tmpDir);
+    process.env.SOILY_DATA_DIR = tmpDir;
+    process.env.MAX_LLM_CALLS_PER_USER_DAY = "2";
+
+    setModelSwitchMode("baseline");
+    expect(checkAndConsumeQuota("llm", "u-quota-1").allowed).toBe(true);
+
+    // Simulate server restart by closing SQLite handle
+    closeAllSqliteConnectionsForTest();
+
+    expect(getModelSwitchMode()).toBe("baseline");
+    expect(getUsageCapsStatus().usage.llmGlobalToday).toBe(1);
+    expect(checkAndConsumeQuota("llm", "u-quota-1").allowed).toBe(true);
+    // 3rd call exceeds user cap of 2 even after restart
+    expect(checkAndConsumeQuota("llm", "u-quota-1").allowed).toBe(false);
+
+    // Idempotent plot & harvest creation via client_draft_id
+    const loginRes = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "agent@soily.demo", password: "demo-password" }),
+      })
+    );
+    const cookie = (loginRes.headers.get("set-cookie") || "").split(";")[0];
+
+    const draftPlotPayload = {
+      client_draft_id: "offline-plot-draft-001",
+      new_farmer: { name: "Idempotent Farmer", village_or_woreda: "Lume", consent: true },
+      name: "Idempotent Plot",
+      geometry: { type: "Point", coordinates: [39.0, 8.6] },
+      area_ha: 0.5,
+      last_crop: "tef",
+    };
+    const p1 = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/plots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify(draftPlotPayload),
+      })
+    );
+    expect(p1.status).toBe(201);
+    const { plot: plot1 } = (await p1.json()) as { plot: { id: string } };
+
+    const p2 = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/plots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify(draftPlotPayload),
+      })
+    );
+    expect(p2.status).toBe(200);
+    const { plot: plot2, deduplicated } = (await p2.json()) as {
+      plot: { id: string };
+      deduplicated: boolean;
+    };
+    expect(deduplicated).toBe(true);
+    expect(plot2.id).toBe(plot1.id);
+
+    const hPayload = {
+      client_draft_id: "offline-harvest-draft-001",
+      season: "Meher",
+      year: 2026,
+      crop: "tef",
+      yield_quintal: 11,
+      total_cost_etb: 4000,
+      price_etb_per_quintal: 5500,
+    };
+    const h1 = await handleApiRequest(
+      new Request(`http://127.0.0.1:4000/api/plots/${plot1.id}/harvest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify(hPayload),
+      })
+    );
+    expect(h1.status).toBe(201);
+    const h2 = await handleApiRequest(
+      new Request(`http://127.0.0.1:4000/api/plots/${plot1.id}/harvest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify(hPayload),
+      })
+    );
+    expect(h2.status).toBe(200);
+    expect(((await h2.json()) as { deduplicated: boolean }).deduplicated).toBe(true);
+
+    const audit = await getRepository().auditNullOrgPlots();
+    expect(audit.null_org_plots).toBeGreaterThanOrEqual(1);
+    expect(audit.unconsented_farmer_plots).toBe(0);
   });
 });

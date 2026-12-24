@@ -33,13 +33,39 @@ const CropCalendarEntrySchema = z.object({
   stages: z.array(StageSchema).min(1),
 });
 
-export const CropCalendarFileSchema = z.object({
-  calendar_version: z.string().min(1),
-  validated: z.boolean(),
-  source_system: z.string().default("SAMPLE"),
-  source_note: z.string().optional(),
-  crops: z.array(CropCalendarEntrySchema).min(1),
-});
+export const CropCalendarFileSchema = z
+  .object({
+    calendar_version: z.string().min(1),
+    validated: z.boolean(),
+    source_system: z.string().default("SAMPLE"),
+    source_note: z.string().optional(),
+    crops: z.array(CropCalendarEntrySchema).min(1),
+  })
+  .superRefine((data, ctx) => {
+    if (data.validated && data.source_system.trim().toUpperCase() === "SAMPLE") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["source_system"],
+        message: "Validated crop calendars cannot use source_system='SAMPLE'.",
+      });
+    }
+    if (data.validated && /sample/i.test(data.calendar_version)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["calendar_version"],
+        message: "Validated crop calendars cannot contain 'sample' in calendar_version.",
+      });
+    }
+    data.crops.forEach((c, idx) => {
+      if (data.validated && c.status.trim().toUpperCase() === "SAMPLE") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["crops", idx, "status"],
+          message: `Crop calendar ${c.crop} still has status='SAMPLE' while validated=true.`,
+        });
+      }
+    });
+  });
 
 export type CropCalendarFile = z.infer<typeof CropCalendarFileSchema>;
 
@@ -65,6 +91,10 @@ export function loadCropCalendar(customPath?: string): CropCalendarFile {
   const raw = fs.readFileSync(filePath, "utf-8");
   const json = JSON.parse(raw) as unknown;
   return CropCalendarFileSchema.parse(json);
+}
+
+export function assertValidCropCalendar(customPath?: string): CropCalendarFile {
+  return loadCropCalendar(customPath);
 }
 
 function normalizeCropId(raw: string | undefined): CropId {

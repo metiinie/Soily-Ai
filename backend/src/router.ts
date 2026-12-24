@@ -14,7 +14,11 @@ import {
   buildOrgReportPdf,
 } from "./reports/season-report";
 import { getCurrentUser, signInUser, signOutUser, signUpUser } from "./auth/session";
-import { createChannelAdapter, normalizeEthiopianPhone } from "./channels";
+import {
+  createChannelAdapter,
+  normalizeEthiopianPhone,
+  verifyChannelWebhookRequest,
+} from "./channels";
 import { handleChannelInbound } from "./channels/channel-service";
 import { TelegramBotAdapter } from "./channels/telegram";
 import { getRepository } from "./data";
@@ -300,14 +304,38 @@ export async function handleApiRequest(req: Request): Promise<Response> {
   const webhookMatch = pathname.match(/^\/api\/channels\/webhook\/(telegram|sms|ivr)$/);
   if (webhookMatch && method === "POST") {
     const channel = webhookMatch[1] as ChannelKind;
-    if (channel === "telegram" && process.env.TELEGRAM_WEBHOOK_SECRET) {
-      const hdr = req.headers.get("x-telegram-bot-api-secret-token");
-      if (hdr !== process.env.TELEGRAM_WEBHOOK_SECRET) {
-        return jsonRes({ error: "Forbidden" }, 403);
+    const authCheck = verifyChannelWebhookRequest(channel, req.headers);
+    if (!authCheck.allowed) {
+      return jsonRes({ error: authCheck.error }, authCheck.status);
+    }
+
+    const rawBytes = Buffer.from(await req.arrayBuffer());
+    if (rawBytes.byteLength > 256 * 1024) {
+      return jsonRes({ error: "Webhook payload too large" }, 413);
+    }
+    let raw: Record<string, unknown> = {};
+    try {
+      raw = rawBytes.byteLength > 0 ? (JSON.parse(rawBytes.toString("utf-8")) as Record<string, unknown>) : {};
+    } catch {
+      return jsonRes({ error: "Invalid JSON webhook payload" }, 400);
+    }
+
+    const hookRepo = getRepository("", []);
+    const headerEventId = req.headers.get("x-webhook-event-id");
+    const rawEventId =
+      raw.update_id !== undefined
+        ? String(raw.update_id)
+        : raw.event_id !== undefined
+          ? String(raw.event_id)
+          : headerEventId
+            ? headerEventId.trim()
+            : "";
+    if (rawEventId) {
+      const claimed = await hookRepo.tryClaimWebhookEvent(channel, rawEventId);
+      if (!claimed) {
+        return jsonRes({ ok: true, duplicate: true }, 200);
       }
     }
-    const raw = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-    const hookRepo = getRepository("", []);
 
     // Support native Telegram Bot API Update object as well as normalized JSON payload
     if (channel === "telegram" && raw.message && typeof raw.message === "object") {
@@ -808,13 +836,23 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           setCookies
         );
       }
+      if (parsed.data.org_id) {
+        const orgMem = await repo.getOrgMembership(user.id, parsed.data.org_id);
+        if (!orgMem || orgMem.role === "member") {
+          return jsonRes(
+            { error: "Not authorized to assign farmers to this organization" },
+            403,
+            setCookies
+          );
+        }
+      }
       const farmer = await repo.createFarmer(user.id, {
         name: parsed.data.name,
         village_or_woreda: parsed.data.village_or_woreda,
         consent_at: new Date().toISOString(),
         org_id: parsed.data.org_id ?? null,
         org_consent_at:
-          parsed.data.org_id && parsed.data.org_consent !== false
+          parsed.data.org_id && parsed.data.org_consent === true
             ? new Date().toISOString()
             : null,
       });
@@ -1117,21 +1155,46 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           setCookies
         );
       }
+      const idempotencyKey =
+        parsed.data.client_draft_id || req.headers.get("x-idempotency-key")?.trim() || "";
+      if (idempotencyKey) {
+        const existingPlotId = await repo.findIdempotentResource(
+          user.id,
+          "create_plot",
+          idempotencyKey
+        );
+        if (existingPlotId) {
+          const existingPlot = await repo.getPlot(user.id, existingPlotId);
+          if (existingPlot) {
+            return jsonRes({ plot: existingPlot, deduplicated: true }, 200, setCookies);
+          }
+        }
+      }
+
       let farmerId = parsed.data.farmer_id;
-      let orgId: string | null | undefined = parsed.data.new_farmer?.org_id ?? undefined;
+      let orgId: string | null | undefined = undefined;
       if (!farmerId && parsed.data.new_farmer) {
+        if (parsed.data.new_farmer.org_id) {
+          const orgMem = await repo.getOrgMembership(user.id, parsed.data.new_farmer.org_id);
+          if (!orgMem || orgMem.role === "member") {
+            return jsonRes(
+              { error: "Not authorized to assign plots to this organization" },
+              403,
+              setCookies
+            );
+          }
+        }
+        const hasOrgConsent =
+          Boolean(parsed.data.new_farmer.org_id) && parsed.data.new_farmer.org_consent === true;
         const farmer = await repo.createFarmer(user.id, {
           name: parsed.data.new_farmer.name,
           village_or_woreda: parsed.data.new_farmer.village_or_woreda,
           consent_at: new Date().toISOString(),
           org_id: parsed.data.new_farmer.org_id ?? null,
-          org_consent_at:
-            parsed.data.new_farmer.org_id && parsed.data.new_farmer.org_consent !== false
-              ? new Date().toISOString()
-              : null,
+          org_consent_at: hasOrgConsent ? new Date().toISOString() : null,
         });
         farmerId = farmer.id;
-        orgId = farmer.org_id ?? null;
+        orgId = hasOrgConsent ? farmer.org_id ?? null : null;
       }
       if (!farmerId) return jsonRes({ error: "Missing farmer" }, 400, setCookies);
 
@@ -1145,6 +1208,10 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         problems: parsed.data.problems,
         ...(orgId !== undefined ? { org_id: orgId } : {}),
       });
+
+      if (idempotencyKey) {
+        await repo.saveIdempotentResource(user.id, "create_plot", idempotencyKey, plot.id);
+      }
 
       if (parsed.data.photo_storage_path) {
         await repo.addPlotMedia(user.id, {
@@ -1247,6 +1314,16 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           400,
           setCookies
         );
+      }
+      if (parsed.data.org_id) {
+        const orgMem = await repo.getOrgMembership(user.id, parsed.data.org_id);
+        if (!orgMem || orgMem.role === "member") {
+          return jsonRes(
+            { error: "Not authorized to assign plot to this organization" },
+            403,
+            setCookies
+          );
+        }
       }
       const nextAreaHa =
         parsed.data.area_ha ??
@@ -1567,6 +1644,27 @@ export async function handleApiRequest(req: Request): Promise<Response> {
             setCookies
           );
         }
+        const idempotencyKey =
+          parsed.data.client_draft_id || req.headers.get("x-idempotency-key")?.trim() || "";
+        if (idempotencyKey) {
+          const existingHarvestId = await repo.findIdempotentResource(
+            user.id,
+            `record_harvest:${plotId}`,
+            idempotencyKey
+          );
+          if (existingHarvestId) {
+            const allHarvests = await repo.listHarvests(user.id, plotId);
+            const existingHarvest = allHarvests.find((h) => h.id === existingHarvestId);
+            if (existingHarvest) {
+              const harvest_summary = summarizePlotHarvests(plot, allHarvests);
+              return jsonRes(
+                { harvest: existingHarvest, harvest_summary, deduplicated: true },
+                200,
+                setCookies
+              );
+            }
+          }
+        }
         const harvest = await repo.addHarvest(user.id, {
           plot_id: plotId,
           season: parsed.data.season,
@@ -1577,6 +1675,14 @@ export async function handleApiRequest(req: Request): Promise<Response> {
           price_etb_per_quintal: parsed.data.price_etb_per_quintal,
           estimated_yield_quintal: parsed.data.estimated_yield_quintal ?? null,
         });
+        if (idempotencyKey) {
+          await repo.saveIdempotentResource(
+            user.id,
+            `record_harvest:${plotId}`,
+            idempotencyKey,
+            harvest.id
+          );
+        }
         await repo.linkPredictionToHarvest(
           user.id,
           plotId,

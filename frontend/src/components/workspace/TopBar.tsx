@@ -74,11 +74,13 @@ export function TopBar({
           <span
             data-testid="demo-guidance-banner"
             title={dict.app.demoBanner}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium"
+            aria-label={dict.app.demoBanner}
+            className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10.5px] sm:text-[11px] font-medium whitespace-nowrap"
             style={{ backgroundColor: "var(--warn-soft)", color: "var(--warn)" }}
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--warn)]" />
-            <span>Demo · not validated</span>
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--warn)]" />
+            <span className="sm:hidden">Demo</span>
+            <span className="hidden sm:inline">Demo · not validated</span>
           </span>
         )}
 

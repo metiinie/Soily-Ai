@@ -80,6 +80,20 @@ export const AgronomyRulesSchema = z
         message: "Validated rules files cannot use source_system='SAMPLE'.",
       });
     }
+    if (data.validated && /sample/i.test(data.rules_version)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["rules_version"],
+        message: "Validated rules files cannot contain 'sample' in rules_version.",
+      });
+    }
+    if (data.validated && (!data.source_note || data.source_note.trim().length < 10)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["source_note"],
+        message: "Validated rules files must include source_note metadata (reviewer/source/geography).",
+      });
+    }
 
     data.crops.forEach((c, cIdx) => {
       if (seenCrops.has(c.crop)) {
