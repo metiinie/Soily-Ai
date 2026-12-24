@@ -54,11 +54,6 @@ export function HarvestModal({ plot, plan, onClose, onSaved }: HarvestModalProps
 
     setSaving(true);
     try {
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        enqueueHarvestDraft({ plot_id: plot.id, plot_name: plot.name, ...body });
-        setSavedOffline(true);
-        return;
-      }
       const res = await fetch(`/api/plots/${plot.id}/harvest`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

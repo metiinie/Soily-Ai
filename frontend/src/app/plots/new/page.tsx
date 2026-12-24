@@ -168,13 +168,6 @@ export default function NewPlotPage() {
 
     setSubmitting(true);
     try {
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        const photoDataUrl = photoBlob ? await blobToDataUrl(photoBlob) : undefined;
-        enqueueRegistrationDraft({ ...basePayload, photo_data_url: photoDataUrl });
-        setSavedOffline(true);
-        return;
-      }
-
       let photoStoragePath: string | undefined;
       if (photoBlob) {
         const form = new FormData();

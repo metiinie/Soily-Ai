@@ -60,7 +60,7 @@ test("Soily role-adaptive happy path: register -> soil/plan/harvest tabs -> voic
   await page.getByTestId("inputs-used-input").fill("Compost");
   await page.getByTestId("problems-input").fill("Mild crusting");
   await page.getByTestId("submit-plot-btn").click();
-  await page.waitForURL(/\/plots\/[^/]+$/);
+  await page.waitForURL(/\/plots\/(?!new$)[^/]+$/);
 
   // 3. Soil tab directly visible via horizontal nav
   await page.getByTestId("artifact-tab-soil").click();

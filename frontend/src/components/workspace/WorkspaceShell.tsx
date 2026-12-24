@@ -38,6 +38,7 @@ export function WorkspaceShell({
 }: WorkspaceShellProps) {
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
 
   const [aiWidthPct, setAiWidthPct] = useState(DEFAULT_AI_PCT);
   const [dragging, setDragging] = useState(false);
@@ -47,7 +48,12 @@ export function WorkspaceShell({
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
-    setDesktopSidebarOpen(mq.matches);
+    const update = () => {
+      setIsDesktop(mq.matches);
+      setDesktopSidebarOpen(mq.matches);
+    };
+    update();
+    mq.addEventListener("change", update);
 
     try {
       const saved = Number(localStorage.getItem(AI_WIDTH_KEY));
@@ -55,6 +61,7 @@ export function WorkspaceShell({
         setAiWidthPct(saved);
       }
     } catch {}
+    return () => mq.removeEventListener("change", update);
   }, []);
 
   const handleToggleSidebar = () => {
@@ -134,7 +141,7 @@ export function WorkspaceShell({
           </main>
 
           {/* Desktop On-Demand "Ask Soilly" AI Assistant Drawer (resizable for Agents, clean slide-in for Farmers) */}
-          {aiDrawer && aiOpen && (
+          {isDesktop && aiDrawer && aiOpen && (
             <>
               {allowAiSplitResize && (
                 <div
@@ -176,7 +183,7 @@ export function WorkspaceShell({
       </div>
 
       {/* Mobile "Ask Soilly" Voice & Text Sheet */}
-      {aiDrawer && aiOpen && (
+      {!isDesktop && aiDrawer && aiOpen && (
         <div className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden">
           <button
             type="button"
