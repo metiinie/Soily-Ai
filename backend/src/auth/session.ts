@@ -47,8 +47,16 @@ function verifyToken(token: string): string | null {
   return Buffer.from(b64, "base64url").toString("utf-8");
 }
 
+function shouldUseSecureCookie(): boolean {
+  if (process.env.SOILY_COOKIE_SECURE === "true") return true;
+  if (process.env.SOILY_COOKIE_SECURE === "false") return false;
+  if (process.env.SOILY_ENV === "production") return true;
+  return (process.env.CORS_ORIGIN || "").trim().toLowerCase().startsWith("https://");
+}
+
 function buildCookie(name: string, value: string, maxAgeSeconds: number): string {
-  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+  const secureAttr = shouldUseSecureCookie() ? "; Secure" : "";
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax${secureAttr}; Max-Age=${maxAgeSeconds}`;
 }
 
 export async function getCurrentUser(

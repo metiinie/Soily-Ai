@@ -180,4 +180,80 @@ describe("OPS-02: Encrypted backup, private media verification, retention & heal
     expect(body.usageCaps).toBeUndefined();
     expect(body.zeroKeyMode).toBeUndefined();
   });
+
+  it("removes stale WAL/SHM/journal sidecar files during restoreBackup so old frames do not taint restored SQLite", async () => {
+    const dataDir = makeTmpDir("soily-ops02-wal-src-");
+    const backupRoot = makeTmpDir("soily-ops02-wal-bak-");
+    const restoreTarget = makeTmpDir("soily-ops02-wal-rest-");
+
+    closeAllSqliteConnectionsForTest();
+    process.env.SOILY_DATA_DIR = dataDir;
+    await findLocalUserByEmail("farmer@soily.demo");
+
+    const encKey = "pilot-strong-backup-key-2026";
+    const bak = createBackup({
+      dataDir,
+      backupRoot,
+      encryptionKey: encKey,
+      requireEncryption: true,
+    });
+
+    // Plant corrupted stale WAL/SHM/journal sidecars in targetDataDir before restoring
+    fs.writeFileSync(path.join(restoreTarget, "soily.db-wal"), "CORRUPT_STALE_WAL_DATA");
+    fs.writeFileSync(path.join(restoreTarget, "soily.db-shm"), "CORRUPT_STALE_SHM_DATA");
+    fs.writeFileSync(path.join(restoreTarget, "soily.db-journal"), "CORRUPT_STALE_JOURNAL");
+
+    const restored = restoreBackup({
+      fromDir: bak.targetDir,
+      targetDataDir: restoreTarget,
+      encryptionKey: encKey,
+    });
+    expect(restored.counts.users).toBeGreaterThanOrEqual(4);
+    expect(fs.existsSync(path.join(restoreTarget, "soily.db-wal"))).toBe(false);
+    expect(fs.existsSync(path.join(restoreTarget, "soily.db-shm"))).toBe(false);
+    expect(fs.existsSync(path.join(restoreTarget, "soily.db-journal"))).toBe(false);
+
+    const db = new DatabaseSync(path.join(restoreTarget, "soily.db"), { readOnly: true });
+    try {
+      const check = db.prepare("PRAGMA integrity_check").get() as { integrity_check: string };
+      expect(check.integrity_check).toBe("ok");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("sets Secure flag on session cookies when CORS_ORIGIN is HTTPS or SOILY_ENV=production", async () => {
+    const dataDir = makeTmpDir("soily-ops02-cookie-");
+    closeAllSqliteConnectionsForTest();
+    process.env.SOILY_DATA_DIR = dataDir;
+    process.env.CORS_ORIGIN = "https://pilot.soily.org";
+    process.env.SOILY_ENV = "staging";
+
+    const httpsLogin = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "farmer@soily.demo", password: "demo-password" }),
+      })
+    );
+    expect(httpsLogin.status).toBe(200);
+    const httpsCookie = httpsLogin.headers.get("set-cookie") || "";
+    expect(httpsCookie).toContain("HttpOnly");
+    expect(httpsCookie).toContain("SameSite=Lax");
+    expect(httpsCookie).toContain("Secure");
+
+    process.env.CORS_ORIGIN = "http://127.0.0.1:3000";
+    process.env.SOILY_ENV = "development";
+    const httpLogin = await handleApiRequest(
+      new Request("http://127.0.0.1:4000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "farmer@soily.demo", password: "demo-password" }),
+      })
+    );
+    expect(httpLogin.status).toBe(200);
+    const httpCookie = httpLogin.headers.get("set-cookie") || "";
+    expect(httpCookie).toContain("HttpOnly");
+    expect(httpCookie).not.toContain("; Secure");
+  });
 });

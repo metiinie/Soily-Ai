@@ -1,17 +1,33 @@
 #!/usr/bin/env bash
-# Daily encrypted SQLite + private media backup and off-host sync.
-# Intended to run under systemd (deploy/systemd/soily-backup.timer) or root/service cron.
+# Daily encrypted SQLite + private media backup and additive off-host sync.
+# Intended to run under systemd (deploy/systemd/soily-backup.timer).
 set -euo pipefail
 
 DRY_RUN=0
-ENV_FILE="${SOILY_ENV_FILE:-/etc/soily/soily.env}"
+ENV_FILE="${SOILY_ENV_FILE:-/etc/soily/backup.env}"
+CURRENT_STEP="init"
+
+notify_failure() {
+  local exit_code=$?
+  local hook="${ERROR_WEBHOOK_URL:-}"
+  echo "{\"level\":\"error\",\"event\":\"backup.failed\",\"env\":\"${SOILY_ENV:-unknown}\",\"step\":\"${CURRENT_STEP}\",\"exit_code\":${exit_code}}" >&2
+  if [[ "$DRY_RUN" -eq 0 && -n "$hook" ]] && command -v curl >/dev/null 2>&1; then
+    local host_label
+    host_label="$(hostname -s 2>/dev/null || echo unknown-host)"
+    curl -fsS -m 10 -X POST -H "Content-Type: application/json" \
+      -d "{\"event\":\"backup.failed\",\"host\":\"${host_label}\",\"env\":\"${SOILY_ENV:-unknown}\",\"step\":\"${CURRENT_STEP}\",\"exit_code\":${exit_code}}" \
+      "$hook" >/dev/null 2>&1 || true
+  fi
+}
+trap notify_failure ERR
 
 usage() {
   cat <<'EOF'
 Usage: deploy/backup-and-sync.sh [--env-file PATH] [--dry-run]
 
-Runs an atomic encrypted SQLite + private media backup (`npm run backup`) and copies
-the encrypted archive to an off-host backup destination (`SOILY_OFFHOST_BACKUP_TARGET`).
+Runs an atomic encrypted SQLite + private media backup (via Node directly, avoiding npm
+cache writes under systemd ProtectHome=yes) and copies encrypted archives off-host
+without deleting remote history.
 EOF
 }
 
@@ -37,6 +53,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+CURRENT_STEP="load_env"
 if [[ -f "$ENV_FILE" ]]; then
   set -a
   # shellcheck disable=SC1090
@@ -55,7 +72,13 @@ SOILY_OFFHOST_SYNC_TOOL="${SOILY_OFFHOST_SYNC_TOOL:-none}"
 SOILY_OFFHOST_BACKUP_TARGET="${SOILY_OFFHOST_BACKUP_TARGET:-}"
 SOILY_BACKUP_ENCRYPTION_KEY="${SOILY_BACKUP_ENCRYPTION_KEY:-}"
 BACKUP_KEY_LEN=${#SOILY_BACKUP_ENCRYPTION_KEY}
+NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
 
+if [[ -z "${RCLONE_CONFIG:-}" && -f /etc/soily/rclone.conf ]]; then
+  export RCLONE_CONFIG=/etc/soily/rclone.conf
+fi
+
+CURRENT_STEP="validate_config"
 if [[ "$SOILY_ENV" == "production" || "$SOILY_ENV" == "staging" ]]; then
   if [[ "$DRY_RUN" -eq 0 && "$BACKUP_KEY_LEN" -lt 16 ]]; then
     echo "[backup-and-sync] SOILY_BACKUP_ENCRYPTION_KEY (>= 16 chars) is required in $SOILY_ENV." >&2
@@ -75,27 +98,41 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   exit 0
 fi
 
-cd "$SOILY_APP_DIR/backend"
-npm run backup -- --require-encryption
+[[ -n "$NODE_BIN" && -x "$NODE_BIN" ]] || { echo "[backup-and-sync] node binary not found." >&2; exit 1; }
 
-# Ensure restrictive permissions on backup root
+CURRENT_STEP="create_backup"
+mkdir -p "$SOILY_BACKUP_DIR"
 chmod 700 "$SOILY_BACKUP_DIR" || true
 
+cd "$SOILY_APP_DIR/backend"
+"$NODE_BIN" scripts/backup-db.mjs --require-encryption
+
+# Ensure at least one backup directory exists before running off-host copy
+if ! find "$SOILY_BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name 'soily-backup-*' | grep -q .; then
+  echo "[backup-and-sync] Refusing off-host copy: no soily-backup-* snapshots found in $SOILY_BACKUP_DIR." >&2
+  exit 1
+fi
+
+CURRENT_STEP="offhost_copy"
 case "$SOILY_OFFHOST_SYNC_TOOL" in
   rclone)
     command -v rclone >/dev/null 2>&1 || { echo "[backup-and-sync] rclone is not installed." >&2; exit 1; }
-    rclone sync "$SOILY_BACKUP_DIR" "$SOILY_OFFHOST_BACKUP_TARGET" --transfers 2
+    # Use `rclone copy` (additive) — NEVER `rclone sync`, so remote archives are never deleted
+    # when local retention prunes older backups or a local directory is recreated.
+    rclone copy "$SOILY_BACKUP_DIR" "$SOILY_OFFHOST_BACKUP_TARGET" --transfers 2
     ;;
   aws-s3)
     command -v aws >/dev/null 2>&1 || { echo "[backup-and-sync] aws CLI is not installed." >&2; exit 1; }
+    # Additive sync (no --delete flag) preserves remote historical archives.
     aws s3 sync "$SOILY_BACKUP_DIR" "$SOILY_OFFHOST_BACKUP_TARGET" --only-show-errors
     ;;
   rsync)
     command -v rsync >/dev/null 2>&1 || { echo "[backup-and-sync] rsync is not installed." >&2; exit 1; }
+    # Additive rsync (no --delete flag) preserves remote historical archives.
     rsync -az --chmod=D700,F600 "$SOILY_BACKUP_DIR/" "$SOILY_OFFHOST_BACKUP_TARGET/"
     ;;
   none)
-    echo "[backup-and-sync] Off-host sync disabled (SOILY_OFFHOST_SYNC_TOOL=none; allowed only outside production)."
+    echo "[backup-and-sync] Off-host copy disabled (SOILY_OFFHOST_SYNC_TOOL=none; allowed only outside production)."
     ;;
   *)
     echo "[backup-and-sync] Unsupported SOILY_OFFHOST_SYNC_TOOL: $SOILY_OFFHOST_SYNC_TOOL" >&2
@@ -103,4 +140,4 @@ case "$SOILY_OFFHOST_SYNC_TOOL" in
     ;;
 esac
 
-echo "[backup-and-sync] Completed encrypted backup and off-host sync (env=$SOILY_ENV, tool=$SOILY_OFFHOST_SYNC_TOOL)."
+echo "[backup-and-sync] Completed encrypted backup and additive off-host copy (env=$SOILY_ENV, tool=$SOILY_OFFHOST_SYNC_TOOL)."

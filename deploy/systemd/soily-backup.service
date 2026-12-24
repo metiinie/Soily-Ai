@@ -7,13 +7,17 @@ Type=oneshot
 User=__SOILY_SERVICE_USER__
 Group=__SOILY_SERVICE_USER__
 WorkingDirectory=__SOILY_APP_DIR__
-EnvironmentFile=__SOILY_ENV_FILE__
-ExecStart=__SOILY_APP_DIR__/deploy/backup-and-sync.sh
+Environment=SOILY_ENV_FILE=__SOILY_BACKUP_ENV_FILE__
+Environment=NODE_BIN=__NODE_BIN__
+EnvironmentFile=__SOILY_BACKUP_ENV_FILE__
+ExecStart=__SOILY_APP_DIR__/deploy/backup-and-sync.sh --env-file __SOILY_BACKUP_ENV_FILE__
 UMask=0077
 
+# ReadWritePaths includes __SOILY_DATA_DIR__ because SQLite WAL-mode VACUUM INTO
+# requires -shm read/lock access even when no active writer is running.
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadOnlyPaths=__SOILY_DATA_DIR__
-ReadWritePaths=__SOILY_BACKUP_DIR__
+ReadOnlyPaths=/etc/soily
+ReadWritePaths=__SOILY_DATA_DIR__ __SOILY_BACKUP_DIR__

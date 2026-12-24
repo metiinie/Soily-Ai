@@ -424,6 +424,14 @@ export function restoreBackup(options = {}) {
     }
 
     fs.mkdirSync(targetDataDir, { recursive: true });
+    // Remove any stale SQLite WAL/SHM/journal sidecar files before copying restored snapshot
+    // so old frames on disk cannot replay onto the newly restored soily.db.
+    for (const sidecar of ["soily.db-wal", "soily.db-shm", "soily.db-journal"]) {
+      const sidecarPath = path.join(targetDataDir, sidecar);
+      if (fs.existsSync(sidecarPath)) {
+        fs.rmSync(sidecarPath, { force: true });
+      }
+    }
     fs.cpSync(stageDataDir, targetDataDir, { recursive: true, force: true });
     setRestrictivePermissions(targetDataDir);
 
