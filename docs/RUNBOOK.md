@@ -1,17 +1,18 @@
 # Soilly Operations Runbook
 
-## 1. Roles, Owners & Escalation Matrix
+## 1. Temporary Role-Based Responsibilities & Unconfirmed Contacts
 
-Assign named individuals and phone/Signal contacts before recruiting farmers (`Gate E`):
+> **Launch & Deployment Status: BLOCKED.**
+> Production deployment and real farmer pilot recruitment remain **blocked** until all `[UNCONFIRMED — ASSIGN BEFORE PILOT]` operational owners, escalation channels, confirmed host domain, encrypted volume mount, and off-host backup destination are formally filled in below.
 
-| Role | Responsibility | Assigned Owner | Escalation Contact |
+| Role (Temporary Responsibility Slot) | Operational Responsibility | Assigned Owner | Escalation Contact |
 |---|---|---|---|
-| **Engineering On-Call** | App uptime, `/ops` errors, TLS, backups & restores, incident triage | `[ASSIGN BEFORE PILOT]` | `[ASSIGN BACKUP]` |
-| **Pilot Lead** | DA onboarding, daily check-ins, device/network escalations, go/no-go tracking | `[ASSIGN BEFORE PILOT]` | `[ASSIGN BACKUP]` |
-| **Cooperative / Kebele Focal** | Farmer communications, consent questions, local withdrawal channel | `[ASSIGN BEFORE PILOT]` | `[ASSIGN BACKUP]` |
-| **Data Protection Lead** | Consent policy compliance, export requests, data breach notification | `[ASSIGN BEFORE PILOT]` | `[ASSIGN LEGAL]` |
+| **Engineering On-Call** *(role slot)* | App uptime, `/ops` alerts, Caddy TLS, `ffmpeg`, encrypted backups & restores, incident containment | `[UNCONFIRMED — ASSIGN BEFORE PILOT]` | `[UNCONFIRMED — BACKUP ENGINEER]` |
+| **Pilot Lead** *(role slot)* | DA training/rehearsal verification, daily check-ins, network/sync escalations, Gate A–E readiness | `[UNCONFIRMED — ASSIGN BEFORE PILOT]` | `[UNCONFIRMED — ALT LEAD]` |
+| **Cooperative / Kebele Focal** *(role slot)* | Local farmer trust contact, consent Q&A, community withdrawal requests | `[UNCONFIRMED — ASSIGN BEFORE PILOT]` | `[UNCONFIRMED — COOP DESK]` |
+| **Data Protection Lead** *(role slot)* | Consent version review, partner export sign-off, breach notification & deletion enforcement | `[UNCONFIRMED — ASSIGN BEFORE PILOT]` | `[UNCONFIRMED — LEGAL CONTACT]` |
 
-**Escalation SLA:** DAs escalate blocking registration/sync or suspected privacy issues to the Pilot Lead within **2 hours**; Pilot Lead escalates host/data incidents to Engineering On-Call immediately.
+**Escalation Target SLA:** Once assigned, DAs escalate blocking registration/sync or privacy concerns to the Pilot Lead within **2 hours**; Pilot Lead escalates host/data incidents to Engineering On-Call immediately. Until named individuals occupy these roles, only local development/CI verification may run.
 
 ---
 
@@ -41,8 +42,10 @@ Assign named individuals and phone/Signal contacts before recruiting farmers (`G
 
 ## 4. Encrypted Backup, Retention & Isolated Restore Drill
 
-### Daily Encrypted Backup (`npm run backup`)
-Configure daily cron on the pilot host with `SOILY_BACKUP_ENCRYPTION_KEY` (>= 16 chars, stored outside the backup directory) and `SOILY_BACKUP_RETENTION_DAYS`:
+### Daily Encrypted Backup (`deploy/backup-and-sync.sh` & `npm run backup`)
+Host templates in [`deploy/`](../deploy/README.md) (`deploy/systemd/soily-backup.timer`, `deploy/backup-and-sync.sh`, `deploy/Caddyfile`, `deploy/setup-host.sh`) parameterize single-writer systemd execution, Caddy HTTPS termination, `ffmpeg`, `0700`/`0600` permissions, and daily `02:15 UTC` encrypted backups + off-host sync (`rclone` / `aws-s3` / `rsync`).
+
+Configure daily cron or `systemd` timer on a real provisioned host only after assigning real secrets (`SOILY_BACKUP_ENCRYPTION_KEY` >= 16 chars) and an off-host target (`SOILY_OFFHOST_BACKUP_TARGET`):
 ```bash
 cd backend
 SOILY_ENV=production \

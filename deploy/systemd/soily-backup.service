@@ -1,0 +1,19 @@
+[Unit]
+Description=Soily Encrypted SQLite & Media Backup + Off-Host Sync
+After=local-fs.target network-online.target
+
+[Service]
+Type=oneshot
+User=__SOILY_SERVICE_USER__
+Group=__SOILY_SERVICE_USER__
+WorkingDirectory=__SOILY_APP_DIR__
+EnvironmentFile=__SOILY_ENV_FILE__
+ExecStart=__SOILY_APP_DIR__/deploy/backup-and-sync.sh
+UMask=0077
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=__SOILY_DATA_DIR__
+ReadWritePaths=__SOILY_BACKUP_DIR__

@@ -1,15 +1,25 @@
-# Soilly Meher Pilot Plan (Plot-Level Decision-Support Agent)
+# Soilly Pilot Plan (Pre-Pilot Working Draft)
 
-**Status:** Draft for pre-pilot planning  
-**Target Regions:** Amhara and Oromia, Ethiopia  
-**Season:** Meher (upcoming main rainy season)  
-**Languages:** Amharic (Ge'ez) and Afaan Oromo (Latin)  
-**Crops:** Tef and Wheat  
-**Scale:** 10–20 farmers, 10–20 plots, 2–3 Development Agents (DAs)  
-**Cooperative Partner:** `[PLACEHOLDER: Cooperative / Union name, woreda, kebele]`  
-**Pilot Lead / Organization:** Soilly / `[PLACEHOLDER: Organization name, contact person, phone/email]`
+**Release Status:** **BLOCKED (Pre-Pilot Preparation Only)** — do not recruit farmers or deploy to production until Confirmed Pilot Details below are signed off.
 
-> **Agronomy & Safety Rule:** While `backend/data/agronomy_rules.json` has `"validated": false`, Soilly displays the **"Demo guidance, not validated"** banner on every plan. Harvest records inform plot analytics and validated feedback only — Soilly never auto-modifies agronomic rules based on a few farmers' results. During this pilot, Soilly is tested for usability, voice Q&A clarity, soil snapshot comprehension, and harvest tracking — **not** as official fertilizer advice unless MoA/EIAR/HaFAS-validated rules are loaded and approved.
+### A. Proposed Pilot Planning Assumptions (Unconfirmed — Subject to Partner Approval)
+- **Proposed Season / Scale:** Meher season, 10–20 farmers/plots, 2–3 Development Agents (DAs).
+- **Proposed Crops / Languages:** Tef and wheat; Amharic (Ge'ez) and Afaan Oromo (Latin).
+- **Proposed Geography (Unresolved Conflict):** Current proposal suggests **Amhara and Oromia**, whereas an earlier planning draft suggested **Dire Dawa**. *No pilot woreda or kebele has been approved yet.*
+- **Provider Test Sites Only:** `Ada'a`, `Lume`, `Bako`, and `Debre Berhan` are proposed GIS/soil test coordinates in code/scripts, **not** confirmed pilot sites.
+
+### B. Confirmed Pilot Details (Required Before Launch — Currently Unconfirmed)
+
+| Field | Status | Confirmed Value |
+|---|---|---|
+| **Confirmed Region / Woreda / Kebele(s)** | **UNCONFIRMED** | `[CONFIRM BEFORE RECRUITING]` |
+| **Confirmed Season & Target Dates** | **UNCONFIRMED** | `[CONFIRM BEFORE RECRUITING]` |
+| **Confirmed Crops & Languages** | **UNCONFIRMED** | `[CONFIRM BEFORE RECRUITING]` |
+| **Cooperative / Union Partner & Kebele Focal Point** | **UNCONFIRMED** | `[CONFIRM PARTNER, NAME, ROLE & CONTACT]` |
+| **Assigned Pilot Lead & Organization** | **UNCONFIRMED** | `[CONFIRM ORG, PERSON & CONTACT]` |
+| **MoA / EIAR / HaFAS Rule Validation Decision** | **UNCONFIRMED (Locked to Sample)** | `[PATH A APPROVED RULES OR PATH B USABILITY-ONLY PILOT]` |
+
+> **Agronomy & Safety Rule:** While `backend/data/agronomy_rules.json` has `"validated": false`, Soilly displays the **"Demo guidance, not validated"** banner on every plan. Harvest records inform plot analytics and validated feedback only — Soilly never auto-modifies agronomic rules based on a few farmers' results. Unless an authorized MoA/EIAR/HaFAS reviewer approves a specific rule package (Path A), this release stays strictly in Path B usability/record-keeping mode and must **not** be represented as validated fertilizer advice.
 
 ---
 
@@ -25,8 +35,8 @@ Test whether Development Agents and smallholder farmers can complete Soilly's pl
 
 ## 2. Roles & Responsibilities
 
-### Development Agents (2–3 DAs)
-- Identify 10–20 volunteer farmers growing **tef** or **wheat** across the target kebeles (roughly 5–7 plots per DA).
+### Development Agents (Proposed 2–3 DAs — Role Assignment Pending)
+- Once confirmed and trained, identify volunteer farmers growing **confirmed pilot crops** in **confirmed kebeles** (do not recruit until confirmed).
 - Read the farmer consent text aloud in Amharic or Afaan Oromo and record consent before collecting any plot data.
 - Walk each plot (or drop a GPS pin at the field) to register the plot, take one soil surface photo, and capture the 3 short history answers (last crop, inputs used, main problems).
 - Review the Soil Snapshot confidence levels and Season Plan with the farmer, and demonstrate **"Ask Why?"** using voice input and audio playback.

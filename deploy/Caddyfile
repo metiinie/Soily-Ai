@@ -1,0 +1,40 @@
+# Soily Single-Writer HTTPS Reverse Proxy (Caddy 2)
+# Installed to /etc/caddy/Caddyfile with environment variables from /etc/soily/soily.env.
+# Caddy automatically provisions TLS 1.2+ certificates when SOILY_DOMAIN resolves to this host.
+
+{$SOILY_DOMAIN:staging.example.invalid} {
+	encode gzip zstd
+
+	request_body {
+		max_size 10MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Health probe routed directly to SQLite backend (no sensitive counters exposed in production)
+	handle /health {
+		reverse_proxy {$SOILY_BACKEND_UPSTREAM:127.0.0.1:4000} {
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	# Channel webhooks routed directly to backend (secret + replay verification in router.ts)
+	handle /api/webhooks/* {
+		reverse_proxy {$SOILY_BACKEND_UPSTREAM:127.0.0.1:4000} {
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	# All frontend routes + runtime /api/[...path] proxy
+	handle {
+		reverse_proxy {$SOILY_FRONTEND_UPSTREAM:127.0.0.1:3000} {
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+}

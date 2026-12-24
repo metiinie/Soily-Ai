@@ -1,0 +1,26 @@
+[Unit]
+Description=Soily Single-Writer Backend API (SQLite)
+After=network-online.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__SOILY_SERVICE_USER__
+Group=__SOILY_SERVICE_USER__
+WorkingDirectory=__SOILY_APP_DIR__/backend
+EnvironmentFile=__SOILY_ENV_FILE__
+ExecStart=/usr/bin/env node dist/server.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+UMask=0077
+
+# Single-writer filesystem & privilege isolation
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=__SOILY_DATA_DIR__
+
+[Install]
+WantedBy=multi-user.target

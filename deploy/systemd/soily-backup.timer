@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Encrypted Backup Timer for Soily (02:15 UTC)
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 UTC
+RandomizedDelaySec=10m
+Persistent=true
+Unit=soily-backup.service
+
+[Install]
+WantedBy=timers.target

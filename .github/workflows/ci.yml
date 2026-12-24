@@ -18,8 +18,10 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Secret scan (committed keys/tokens)
-        run: node scripts/secret-scan.mjs
+      - name: Secret scan & validate deployment templates
+        run: |
+          node scripts/secret-scan.mjs
+          bash deploy/validate-deploy.sh
 
       - name: Install backend dependencies & dependency audit
         working-directory: backend
