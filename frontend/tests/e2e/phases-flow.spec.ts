@@ -30,6 +30,7 @@ test("Phases 2-7 E2E: Role-adaptive plot tabs, Learning, Consent Center grant/re
 
   await page.goto("/consent");
   await page.getByTestId("grant-confirm-checkbox").check();
+  await expect(page.getByTestId("grant-submit-btn")).toBeEnabled();
   await page.getByTestId("grant-submit-btn").click();
 
   const shareLink = page.locator('[data-testid^="share-link-"]').first();
@@ -123,7 +124,9 @@ test("Offline IndexedDB draft queue -> photo consent -> 504 client_draft_id reus
 
   await context.setOffline(false);
   await page.goto("/");
+  await expect(page.getByTestId("season-plan-card")).toBeVisible();
   await expect.poll(() => seenDraftIds.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+  await expect(page.getByTestId("header-sync-now-btn")).toBeEnabled({ timeout: 10_000 });
   await page.getByTestId("sync-details-toggle").click();
   await expect(page.getByTestId("sync-drafts-popover")).toBeVisible();
   await expect(page.getByTestId("sync-drafts-popover")).toContainText("Soil photo omitted");
@@ -210,6 +213,7 @@ test("IndexedDB per-item progress flush on mid-queue failure & explicit storage 
   });
 
   await page.goto("/");
+  await expect(page.getByTestId("season-plan-card")).toBeVisible();
   await page.getByTestId("sync-details-toggle").click();
   await expect(page.getByTestId("draft-last-error")).toContainText(
     "Simulated mid-queue failure on Plot Two",
@@ -218,6 +222,7 @@ test("IndexedDB per-item progress flush on mid-queue failure & explicit storage 
 
   // Reload page: Queue Plot One stayed deleted (per-item flush), only Queue Plot Two remains in IndexedDB
   await page.reload();
+  await expect(page.getByTestId("season-plan-card")).toBeVisible();
   await page.getByTestId("sync-details-toggle").click();
   await expect(page.getByTestId("sync-drafts-popover")).toContainText("Queue Plot Two");
   await expect(page.getByTestId("sync-drafts-popover")).not.toContainText("Queue Plot One");

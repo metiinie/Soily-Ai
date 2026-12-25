@@ -214,7 +214,7 @@ export default function ConsentPage() {
 
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !farmerId}
             data-testid="grant-submit-btn"
             className="btn-primary h-10 px-5 text-[13px]"
           >
