@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  reporter: process.env.CI ? [["list"], ["github"]] : "list",
   timeout: 60_000,
   expect: {
     timeout: 10_000,
