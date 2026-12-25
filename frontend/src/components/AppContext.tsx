@@ -186,11 +186,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshDraftCount, syncNow]);
 
-  // Automatically flush queued offline drafts once a user signs in or re-authenticates online
+  // Automatically flush queued pending offline drafts once a user signs in or re-authenticates online
+  // ("failed" drafts remain inspectable with their error until the user taps Retry / Sync now)
   useEffect(() => {
     if (!user || !isOnline || typeof window === "undefined") return;
-    void listOfflineDrafts().then((pending) => {
-      if (pending.length > 0) {
+    void listOfflineDrafts().then((drafts) => {
+      if (drafts.some((d) => d.status === "pending")) {
         void syncNow();
       }
     });

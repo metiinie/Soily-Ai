@@ -125,7 +125,7 @@ test("Offline IndexedDB draft queue -> photo consent -> 504 client_draft_id reus
   await context.setOffline(false);
   await page.goto("/");
   await expect(page.getByTestId("season-plan-card")).toBeVisible();
-  await expect.poll(() => seenDraftIds.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => seenDraftIds.length, { timeout: 10_000 }).toBe(1);
   await expect(page.getByTestId("header-sync-now-btn")).toBeEnabled({ timeout: 10_000 });
   await page.getByTestId("sync-details-toggle").click();
   await expect(page.getByTestId("sync-drafts-popover")).toBeVisible();
@@ -305,6 +305,10 @@ test("Offline HarvestModal 504 client_draft_id reuse & explicit IndexedDB storag
   await page.getByTestId("save-harvest-btn").click();
   await expect(page.getByTestId("harvest-offline-saved")).toBeVisible();
   await page.goto("/");
+  await expect(page.getByTestId("season-plan-card")).toBeVisible();
+  await page.getByTestId("sync-details-toggle").click();
+  await expect(page.getByTestId("draft-last-error")).toContainText("Gateway timeout/error (504)");
+  await page.getByTestId("draft-retry-btn").click();
   await expect.poll(() => harvestDraftIds.length, { timeout: 10_000 }).toBe(2);
   await expect(page.getByTestId("sync-status-bar")).toBeHidden({ timeout: 10_000 });
   await page.unroute("**/api/plots/*/harvest");
