@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   getDictionary,
   hasLoadedDictionary,
@@ -64,6 +64,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>("light");
   const [config, setConfig] = useState<AppRuntimeConfig>(DEFAULT_CONFIG);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const userRef = useRef<UserProfile | null>(null);
+  userRef.current = user;
   const [isOnline, setIsOnline] = useState(true);
   const [pendingDraftsCount, setPendingDraftsCount] = useState(0);
   const [syncingDrafts, setSyncingDrafts] = useState(false);
@@ -97,6 +99,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSyncingDrafts(false);
     }
   }, []);
+
+  const syncEligibleDrafts = useCallback(() => {
+    if (!userRef.current || typeof window === "undefined") return;
+    void listOfflineDrafts().then((drafts) => {
+      if (
+        drafts.some(
+          (d) =>
+            d.status === "pending" ||
+            (d.status === "failed" && Boolean(d.last_error?.includes("Session expired")))
+        )
+      ) {
+        void syncNow();
+      }
+    });
+  }, [syncNow]);
 
   const refreshUser = async () => {
     try {
@@ -157,6 +174,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const onOnline = () => {
       setIsOnline(true);
+      syncEligibleDrafts();
     };
     const onOffline = () => setIsOnline(false);
     const onDraftsChanged = () => refreshDraftCount();
@@ -184,18 +202,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("soily-drafts-changed", onDraftsChanged);
       window.removeEventListener("error", onError);
     };
-  }, [refreshDraftCount, syncNow]);
+  }, [refreshDraftCount, syncEligibleDrafts]);
 
-  // Automatically flush queued pending offline drafts once a user signs in or re-authenticates online
-  // ("failed" drafts remain inspectable with their error until the user taps Retry / Sync now)
+  // Automatically flush queued pending (or 401 session-expired) offline drafts on online login
+  // Other "failed" drafts remain inspectable with their error until the user taps Retry / Sync now
   useEffect(() => {
-    if (!user || !isOnline || typeof window === "undefined") return;
-    void listOfflineDrafts().then((drafts) => {
-      if (drafts.some((d) => d.status === "pending")) {
-        void syncNow();
-      }
-    });
-  }, [user, isOnline, syncNow]);
+    if (!user || !isOnline) return;
+    syncEligibleDrafts();
+  }, [user, isOnline, syncEligibleDrafts]);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);

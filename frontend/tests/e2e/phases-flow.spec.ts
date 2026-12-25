@@ -123,10 +123,15 @@ test("Offline IndexedDB draft queue -> photo consent -> 504 client_draft_id reus
   });
 
   await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => seenDraftIds.length, { timeout: 10_000 }).toBe(1);
+  await page.getByTestId("sync-details-toggle").click();
+  await expect(page.getByTestId("draft-last-error")).toContainText("Simulated gateway timeout", {
+    timeout: 10_000,
+  });
+
   await page.goto("/");
   await expect(page.getByTestId("season-plan-card")).toBeVisible();
-  await expect.poll(() => seenDraftIds.length, { timeout: 10_000 }).toBe(1);
-  await expect(page.getByTestId("header-sync-now-btn")).toBeEnabled({ timeout: 10_000 });
   await page.getByTestId("sync-details-toggle").click();
   await expect(page.getByTestId("sync-drafts-popover")).toBeVisible();
   await expect(page.getByTestId("sync-drafts-popover")).toContainText("Soil photo omitted");

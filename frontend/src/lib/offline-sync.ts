@@ -317,7 +317,18 @@ export async function listOfflineDrafts(): Promise<OfflineDraft[]> {
     await migrateLegacyLocalStorageOnce();
     const all = await idbGetAll();
     const cleaned = await enforcePhotoRetention(all);
-    return cleaned.sort((a, b) => a.created_at.localeCompare(b.created_at));
+    return cleaned
+      .map((d): OfflineDraft => {
+        if (activeSyncingDraftIds.has(d.id)) {
+          return { ...d, status: "syncing" };
+        }
+        // Recover any legacy or interrupted "syncing" record safely when no sync runs
+        if (d.status === "syncing" && !syncInFlight) {
+          return { ...d, status: "pending" };
+        }
+        return d;
+      })
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
   } catch (err) {
     const msg =
       err instanceof Error ? `Offline read failed: ${err.message}` : "Could not read offline storage.";
@@ -481,6 +492,7 @@ async function withCrossTabSyncLock<T>(
   }
 }
 
+const activeSyncingDraftIds = new Set<string>();
 let syncInFlight: Promise<{ synced: number; failed: number; remaining: number }> | null = null;
 
 export async function syncOfflineDrafts(): Promise<{
@@ -503,8 +515,8 @@ export async function syncOfflineDrafts(): Promise<{
       let failed = 0;
 
       for (const draft of drafts) {
-        let currentDraft: OfflineDraft = { ...draft, status: "syncing" };
-        await idbPut(currentDraft);
+        let currentDraft: OfflineDraft = draft;
+        activeSyncingDraftIds.add(currentDraft.id);
         notifyDraftsChanged();
 
         try {
@@ -609,6 +621,8 @@ export async function syncOfflineDrafts(): Promise<{
           };
           await idbPut(failedDraft).catch(() => {});
           notifyDraftsChanged();
+        } finally {
+          activeSyncingDraftIds.delete(currentDraft.id);
         }
       }
 
