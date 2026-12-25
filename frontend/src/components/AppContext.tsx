@@ -89,6 +89,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await syncOfflineDrafts();
       setPendingDraftsCount(res.remaining);
+      if (res.synced > 0 && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("soily-plots-changed"));
+      }
       return res;
     } finally {
       setSyncingDrafts(false);
@@ -137,7 +140,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     fetch("/api/config", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then(async (c) => {
+      .then((c) => {
         if (c) {
           setIsOnline(true);
           setConfig(c as AppRuntimeConfig);
@@ -146,27 +149,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           } catch {
             // Ignore
           }
-          const pending = await listOfflineDrafts();
-          if (pending.length > 0) {
-            void syncNow();
-          }
         }
       })
       .catch(() => {});
 
     void refreshUser();
 
-    if (navigator.onLine) {
-      void listOfflineDrafts().then((pending) => {
-        if (pending.length > 0) void syncNow();
-      });
-    }
-
     const onOnline = () => {
       setIsOnline(true);
-      void listOfflineDrafts().then((pending) => {
-        if (pending.length > 0) void syncNow();
-      });
     };
     const onOffline = () => setIsOnline(false);
     const onDraftsChanged = () => refreshDraftCount();

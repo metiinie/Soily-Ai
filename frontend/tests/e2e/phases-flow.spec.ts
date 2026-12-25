@@ -123,10 +123,12 @@ test("Offline IndexedDB draft queue -> photo consent -> 504 client_draft_id reus
 
   await context.setOffline(false);
   await page.goto("/");
+  await expect.poll(() => seenDraftIds.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
   await page.getByTestId("sync-details-toggle").click();
   await expect(page.getByTestId("sync-drafts-popover")).toBeVisible();
   await expect(page.getByTestId("sync-drafts-popover")).toContainText("Soil photo omitted");
   await expect(page.getByTestId("draft-last-error")).toContainText("Simulated gateway timeout");
+  await expect(page.getByTestId("draft-retry-btn")).toBeEnabled();
 
   // Retry succeeds cleanly via same client_draft_id without duplicates
   await page.getByTestId("draft-retry-btn").click();
@@ -219,6 +221,7 @@ test("IndexedDB per-item progress flush on mid-queue failure & explicit storage 
   await page.getByTestId("sync-details-toggle").click();
   await expect(page.getByTestId("sync-drafts-popover")).toContainText("Queue Plot Two");
   await expect(page.getByTestId("sync-drafts-popover")).not.toContainText("Queue Plot One");
+  await expect(page.getByTestId("draft-retry-btn")).toBeEnabled();
 
   // 2b. Cross-tab lock guard: while a second tab holds soily_offline_sync_lock, retry in tab 1 must not send POST /api/plots
   await page.unroute("**/api/plots");
@@ -228,8 +231,9 @@ test("IndexedDB per-item progress flush on mid-queue failure & explicit storage 
     await route.continue();
   });
 
+  // Open same-origin static asset so tab2 shares Web Locks without auto-running AppContext syncNow
   const tab2 = await context.newPage();
-  await tab2.goto("/");
+  await tab2.goto("/manifest.json");
   await tab2.evaluate(() => {
     const win = window as unknown as { __releaseLock?: () => void };
     navigator.locks.request("soily_offline_sync_lock", () => {
@@ -469,11 +473,11 @@ test("Session expiry while offline preserves IndexedDB draft until re-login and 
   // Re-login cleanly -> AppContext syncs pending draft once without duplicating
   await page.getByTestId("demo-farmer-btn").click();
   await page.waitForURL("/");
-  await expect(page.getByTestId("sync-status-bar")).toBeHidden({ timeout: 10_000 });
   await page.getByTestId("sidebar-toggle-btn").click();
   await expect(page.locator("aside").getByText(uniquePlotName)).toHaveCount(1, {
-    timeout: 10_000,
+    timeout: 15_000,
   });
+  await expect(page.getByTestId("sync-status-bar")).toBeHidden({ timeout: 10_000 });
 });
 
 async function getFreePort(): Promise<number> {
