@@ -234,14 +234,18 @@ test("IndexedDB per-item progress flush on mid-queue failure & explicit storage 
   // Open same-origin static asset so tab2 shares Web Locks without auto-running AppContext syncNow
   const tab2 = await context.newPage();
   await tab2.goto("/manifest.json");
-  await tab2.evaluate(() => {
-    const win = window as unknown as { __releaseLock?: () => void };
-    navigator.locks.request("soily_offline_sync_lock", () => {
-      return new Promise<void>((resolve) => {
-        win.__releaseLock = resolve;
-      });
-    });
-  });
+  await tab2.evaluate(
+    () =>
+      new Promise<void>((lockAcquired) => {
+        const win = window as unknown as { __releaseLock?: () => void };
+        void navigator.locks.request("soily_offline_sync_lock", () => {
+          return new Promise<void>((releaseLock) => {
+            win.__releaseLock = releaseLock;
+            lockAcquired();
+          });
+        });
+      })
+  );
 
   await page.getByTestId("draft-retry-btn").click();
   await page.waitForTimeout(300);
@@ -555,6 +559,7 @@ test("Encrypted backup and restore drill reopens existing plot cleanly on isolat
 
     const restoredPort = await getFreePort();
     const restoredUrl = `http://127.0.0.1:${restoredPort}`;
+    let restoredLogs = "";
     restoredProc = spawn(process.execPath, [serverEntry], {
       cwd: backendDir,
       env: {
@@ -562,11 +567,21 @@ test("Encrypted backup and restore drill reopens existing plot cleanly on isolat
         PORT: String(restoredPort),
         SOILY_DATA_DIR: restoredDataDir,
         RATE_LIMIT_DISABLED: "true",
+        SOIL_PROVIDER: "mock",
+        SPEECH_PROVIDER: "mock",
+        LLM_PROVIDER: "mock",
+        VISION_PROVIDER: "mock",
       },
-      stdio: "ignore",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    restoredProc.stdout?.on("data", (d) => {
+      restoredLogs += d.toString();
+    });
+    restoredProc.stderr?.on("data", (d) => {
+      restoredLogs += d.toString();
     });
 
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + 30_000;
     let healthy = false;
     while (Date.now() < deadline) {
       try {
@@ -583,7 +598,7 @@ test("Encrypted backup and restore drill reopens existing plot cleanly on isolat
       }
       await new Promise((r) => setTimeout(r, 200));
     }
-    expect(healthy).toBe(true);
+    expect(healthy, `Restored server did not become healthy:\n${restoredLogs}`).toBe(true);
 
     const loginRes = await request.post(`${restoredUrl}/api/auth/login`, {
       data: { email: "farmer@soily.demo", password: "demo-password" },
