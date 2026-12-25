@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Camera, Check, CloudOff } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { VoiceOrTextInput } from "@/components/ui/VoiceOrTextInput";
@@ -28,6 +28,7 @@ export default function NewPlotPage() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [farmers, setFarmers] = useState<Farmer[]>([]);
   const [farmerMode, setFarmerMode] = useState<"existing" | "new">("new");
+  const farmerModeManualRef = useRef(false);
   const [selectedFarmerId, setSelectedFarmerId] = useState("");
   const [farmerName, setFarmerName] = useState("");
   const [village, setVillage] = useState("");
@@ -79,9 +80,11 @@ export default function NewPlotPage() {
           const data = (await res.json()) as { farmers: Farmer[] };
           const list = data.farmers || [];
           setFarmers(list);
-          if (list.length > 0 && user?.role !== "agent") {
-            setFarmerMode("existing");
-            setSelectedFarmerId(list[0].id);
+          if (list.length > 0) {
+            setSelectedFarmerId((prev) => prev || list[0].id);
+            if (!farmerModeManualRef.current && user?.role !== "agent") {
+              setFarmerMode("existing");
+            }
           }
         }
       })
@@ -311,7 +314,10 @@ export default function NewPlotPage() {
                     <button
                       type="button"
                       data-testid="farmer-mode-existing"
-                      onClick={() => setFarmerMode("existing")}
+                      onClick={() => {
+                        farmerModeManualRef.current = true;
+                        setFarmerMode("existing");
+                      }}
                       className={`rounded-md px-3 py-1.5 font-medium transition ${
                         farmerMode === "existing" ? "bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs" : "text-[var(--text-secondary)]"
                       }`}
@@ -321,7 +327,10 @@ export default function NewPlotPage() {
                     <button
                       type="button"
                       data-testid="farmer-mode-new"
-                      onClick={() => setFarmerMode("new")}
+                      onClick={() => {
+                        farmerModeManualRef.current = true;
+                        setFarmerMode("new");
+                      }}
                       className={`rounded-md px-3 py-1.5 font-medium transition ${
                         farmerMode === "new" ? "bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs" : "text-[var(--text-secondary)]"
                       }`}

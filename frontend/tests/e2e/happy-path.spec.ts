@@ -18,6 +18,7 @@ test("Soily role-adaptive happy path: register -> soil/plan/harvest tabs -> voic
   await page.getByTestId("demo-farmer-btn").click();
   await page.waitForURL("/");
   await expect(page.getByTestId("demo-guidance-banner")).toBeVisible();
+  await expect(page.getByTestId("season-plan-card")).toBeVisible();
 
   // 2. Register a new plot (3-beat flow)
   await page.getByTestId("sidebar-toggle-btn").click();
@@ -82,6 +83,7 @@ test("Soily role-adaptive happy path: register -> soil/plan/harvest tabs -> voic
 
   // 5. Open Ask Soilly voice/text sheet on mobile & ask quick question
   await page.getByTestId("floating-ask-soilly-btn").click();
+  await expect(page.getByTestId("explain-sample-warning")).toBeVisible();
   await page.getByTestId("chip-why-crop").click();
   await expect(page.getByTestId("msg-assistant").first()).toBeVisible();
 

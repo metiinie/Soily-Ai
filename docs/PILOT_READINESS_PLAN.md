@@ -1,8 +1,8 @@
 # Soilly — Pilot Readiness Roadmap
 
-Status: Proposed implementation plan  
+Status: Engineering P0 remediated locally; Phased Execution Guide (Phases 1–5) active  
 Release: Supervised usability pilot  
-Last updated: December 2026
+Last updated: December 25, 2026
 
 ## 1. Objective and pilot boundary
 
@@ -203,4 +203,115 @@ For each ticket record: issue ID, commit SHA, owner, files changed, tests run, s
 - Agent-proposed Amhara/Oromia and earlier Dire Dawa scope conflict; no location selected.
 - SQLite single-writer deployment and fail-closed webhook behavior are engineering recommendations, not verified host properties.
 - Proposed test file names must be confirmed against the active repository.
-- No source code was changed or tested while preparing this roadmap; it reconciles the supplied agent audit with the earlier roadmap.
+- Initial roadmap created before implementation; Section 12 below captures the verified December 25, 2026 codebase crosscheck and concrete Phases 1–5 instructions to finish the app for pilot sign-off.
+
+---
+
+## 12. Current App Status Crosscheck & Phased Execution Guide (What To Do Next)
+
+### A. Verified Crosscheck Summary (December 25, 2026)
+
+| Area | Plan ID | Current Status | What Is Verified Now | What Remains To Finish |
+|---|---|---|---|---|
+| **SQLite Architecture** | Sec. 2 | **DONE (Local)** | Supabase removed (`0` refs in `backend/src` & `frontend/src`); single-writer SQLite (`node:sqlite`, `soily.db`, `SOILY_DATA_DIR`) & `deploy/` templates validated (`deploy/validate-deploy.sh`) | Verify persistent volume, Node runtime, and `0700`/`0600` permissions on target staging host |
+| **Org & Consent Security** | `DB-01`, `SEC-01`, `OPS-01` | **PARTIAL** | Atomic SQLite transactions (`createPlotAtomic`, `addHarvestAtomic` via `BEGIN IMMEDIATE`), concurrency dedup (`p0-remediation.test.ts`), `consent_version`/`purpose`/`actor` + `org_consent_*`, cross-org denial E2E, Telegram secret + replay dedup, encrypted backup/restore server reopen (`phases-flow.spec.ts`) | SMS/IVR remains disabled pending provider contract; real host persistent volume, live restore drill & legal sign-off |
+| **CI & E2E Tests** | `QA-01`, `QA-02` | **PARTIAL** | Backend (`18` files, `63` tests), frontend `lint`, `tsc`, `next build`, `i18n:audit`, `deploy/validate-deploy.sh`, and **`8/8`** 360px Chromium E2E specs pass locally (all `QA-02` flows incl. cross-org denial, `401` offline recovery, encrypted backup/restore reopen) | Commit & push Phase 1 changes and confirm green GitHub Actions CI run (`ci.yml`) on `HEAD` |
+| **Mobile & Offline** | `MOB-01`, `OFF-01` | **PARTIAL** | IndexedDB draft queue (`soily_offline_db_v1`), explicit quota error banner, opt-in 1.5 MB / 14-day photo retention, persistent `client_draft_id` across `504`/reload/`401` expiry, per-item flush, cross-tab Web Lock guard, keyed soil workspace tabs | Offline server-restart E2E; **physical low-end Android flaky-3G/offline field test** (emulation is insufficient) |
+| **Agronomy Safety** | `AGR-01` | **PARTIAL** | `agronomy_rules.json` locked at `validated: false`; numeric `yield_estimate`/`profit_estimate` withheld server-side & in UI; sample banners on screens & PDF/CSV exports; `AgronomyRulesSchema` enforces `geography`, `seasons`, `approved_by`, `approval_date`, non-expired `expires_at`, unit (`kg/ha`), and zero placeholders when `validated: true` | **MoA/EIAR Path A vs Path B decision** |
+| **Language & Consent** | `LANG-01` | **BLOCKED** | `i18n:audit` shows `334/334` keys in `am.json`/`om.json` with `0` critical English leakage & `NEEDS NATIVE REVIEW` badge | Complete `docs/farmer-consent.md` translations/contacts; **native speaker screen & audio walkthrough**, dialect confirmation, comprehension checks (`>=2`/language), legal sign-off |
+| **Providers & Staging Ops** | `PROV-01`, `OPS-02` | **BLOCKED** | Provider circuit-breaker/injection unit tests & `deploy/` scripts pass locally (`0` secrets flagged) | Install host `ffmpeg`, run live `PROV-01` geo/audio scoring, fill `[UNCONFIRMED]` contacts in `docs/RUNBOOK.md` & `docs/pilot-plan.md`, provision single-writer HTTPS host, off-host backup/restore drill, DA walkthrough |
+
+---
+
+### B. Step-by-Step Guide to Finish the App (`Phase 1` → `Phase 5`)
+
+Follow these phases in order. **Do not skip Phase 2 or Phase 4 physical device checks before recruiting real farmers.**
+
+#### Phase 1 — Finish Engineering Code Gaps & Pass Green CI (Next Code Sprint)
+
+**Goal:** Close every remaining code and E2E test gap on `main` and get a verified green GitHub Actions CI run (`Gate B`).
+
+1. **Harden Agronomic Rule Validation (`AGR-01`)**
+   - Edit `backend/src/agronomy/rules-engine.ts` (`AgronomyRulesSchema`) so that whenever `validated: true`, the schema rejects missing `geography`, `seasons`, `approved_by`, `approval_date`, `expires_at` (non-expired check), malformed fertilizer units/ranges, or `"SAMPLE"`/`TBD`/placeholder strings.
+   - Keep `backend/data/agronomy_rules.json` at `validated: false`. Add negative tests in `backend/tests/unit/rules-engine.test.ts` proving invalid metadata or expired packages throw on startup/reload.
+2. **Complete Missing Critical E2E Scenarios (`QA-02`)**
+   - Edit `frontend/tests/e2e/phases-flow.spec.ts` (and/or `happy-path.spec.ts`) to add Playwright coverage for:
+     - **Cross-org denial (Scenario 2):** User logged into Org A gets `403`/`404` and sees no Org B plots/exports.
+     - **Session expiry while offline (`OFF-01`):** Queue an offline draft, clear/expire the session cookie (`401` on sync), confirm drafts remain intact in IndexedDB, sign back in, and verify clean single sync with zero duplicates.
+     - **Backup & restore reopen (Scenario 11):** Run `npm run backup` -> `npm run restore -- --to <temp>` in an isolated test and open/verify the restored plot via API/UI.
+3. **Verify Full Local Suite & Clean Working Tree**
+   - Discard generated noise (`git checkout -- frontend/tsconfig.tsbuildinfo`).
+   - Run clean checks in order:
+     - `bash deploy/validate-deploy.sh`
+     - `cd backend && npm run build && npm test && npm run audit:org-plots`
+     - `cd frontend && npm run i18n:audit && npm run lint && npx tsc --noEmit && npm run build && npm run test:e2e`
+4. **Commit, Push & Record CI Evidence (`QA-01`)**
+   - Commit the P0 remediation files + Phase 1 fixes to GitHub and verify `.github/workflows/ci.yml` passes cleanly on the pushed commit. Record commit SHA and CI Run URL in `docs/RELEASE_EVIDENCE.md`.
+
+**Phase 1 Exit Criteria:** `AgronomyRulesSchema` enforces geography/season/approval/expiry metadata; all 12 `QA-02` scenarios have automated unit or Playwright coverage; GitHub Actions CI passes green on `HEAD`.
+
+---
+
+#### Phase 2 — Pilot Decisions, Native Language Walkthrough & Legal Sign-Off (Human & Partner Gate)
+
+**Goal:** Resolve non-code pilot blockers (`AGR-01`, `LANG-01`, `Gate D`) in parallel with or right after Phase 1.
+
+1. **Lock Pilot Scope (`docs/pilot-plan.md`)**
+   - Confirm exact region, woreda, kebeles, season dates, target crops, pilot languages, cooperative/partner organization, and named Pilot Lead (replacing every `[UNCONFIRMED]` entry; resolve Amhara/Oromia vs Dire Dawa).
+2. **Choose Agronomy Pilot Mode (`AGR-01`)**
+   - **Path A (Validated Advisory):** Authorized MoA/EIAR reviewer approves a crop/geography/season-specific rule JSON file with provenance & expiry -> update config and verify unit tests.
+   - **Path B (Usability & Record-Keeping Only — Default if no sign-off):** Keep `validated: false`, withhold numeric prescriptions/yield/profit, and treat every crop tip strictly as an unvalidated sample UI artifact.
+3. **Execute Native Screen & Audio Review (`LANG-01`)**
+   - Walk through actual rendered `360px` screens in Amharic (`am`) and Afaan Oromo (`om`) — prioritizing Login, Consent, Registration, Soil Snapshot, Sample Plan, Ask Why, Harvest, Privacy, and Withdrawal.
+   - Translate `[TRANSLATE - NEEDS NATIVE REVIEW]` and replace `[PLACEHOLDER]` contacts in `docs/farmer-consent.md` (mirroring any wording/version changes cleanly in `am.json`/`om.json`).
+   - Run comprehension tests with at least 2 native speakers per language, track reviewer sign-offs in `docs/translations-needs-native-review.csv`, and fix any translation leakage before unblocking enrollment.
+4. **Data Protection Sign-Off (`docs/DATA_PROTECTION_CHECKLIST.md`)**
+   - Obtain legal/DPO approval on consent purpose, retention schedule, local media deletion, withdrawal workflow (`/privacy`), and organization sharing rules.
+
+**Phase 2 Exit Criteria:** Confirmed `pilot-plan.md`, written Path A/B agronomy decision, signed `LANG-01` critical-flow review & comprehension check, and signed `DATA_PROTECTION_CHECKLIST.md`.
+
+---
+
+#### Phase 3 — Single-Writer Staging Host, Backups & Operations Runbook (`OPS-01` / `OPS-02` / `Gate A`)
+
+**Goal:** Stand up the isolated single-writer staging environment and prove backups, restarts, and TLS work end-to-end.
+
+1. **Assign Operational Owners (`docs/RUNBOOK.md`)**
+   - Replace all `[UNCONFIRMED — ASSIGN BEFORE PILOT]` role slots (Engineering On-Call, Pilot Lead, Coop/Kebele Focal, Data Protection Lead), alert endpoints, and escalation SLAs.
+2. **Provision Single-Writer Host Using `deploy/`**
+   - Verify Node.js version supports `node:sqlite`, install `ffmpeg`, attach a LUKS/KMS-encrypted persistent disk for `SOILY_DATA_DIR`, apply `0700`/`0600` permissions, configure `deploy/Caddyfile` HTTPS + webhook routing, and start single-instance `systemd` backend/frontend services using secrets populated from `.env.example` (never stored in git).
+   - Confirm horizontals remain single-writer (`1` backend instance writing `soily.db` only).
+3. **Run Staging Off-Host Backup & Restore Drill (`OPS-02`)**
+   - Execute `deploy/backup-and-sync.sh` (with `SOILY_BACKUP_ENCRYPTION_KEY`), copy encrypted bundle off-host, restore to a separate directory/host using `npm run restore -- --to ...`, confirm `PRAGMA integrity_check`, private media parity, and reopen an existing plot after service restart. Record RPO/RTO timings in `docs/RELEASE_EVIDENCE.md`.
+
+**Phase 3 Exit Criteria:** Healthy HTTPS staging server on encrypted persistent disk with `ffmpeg`, real owners in `RUNBOOK.md`, and a logged off-host restore drill.
+
+---
+
+#### Phase 4 — Live Provider Verification & Physical Android Field Rehearsal (`PROV-01` / `Gate C`)
+
+**Goal:** Validate real-world connectivity, voice/soil providers, and physical low-end Android UX before field enrollment.
+
+1. **Live Provider Smoke & Audio Scoring (`PROV-01`)**
+   - Using staging credentials (never committed) and consented pilot-geography coordinates/audio:
+     - Verify Soil (`iSDAsoil` / `SoilGrids`) units, depth labels, provenance, and safe timeout/401/500 fallback.
+     - Verify `ffmpeg` mobile audio conversion (`.mp4`/`.webm`) and score Amharic/Afaan Oromo STT against the agreed pre-test rubric/threshold.
+     - Verify LLM Ask Why grounding, prompt-injection resistance, timeout fallback, daily usage caps, and circuit-breaker alerts without logging raw personal text/audio.
+2. **Physical Low-End Android Device Test (`MOB-01` / `OFF-01`)**
+   - Test on an actual budget Android phone (`360×800` / `390×844`) over flaky 3G and airplane mode:
+     - Register plot offline (manual Lat/Lon & polygon without map tiles), opt into compressed photo retention, reload browser/switch tabs, inspect soil/sample warnings (confirm plot switching does not show stale soil), reconnect to sync once, and record offline harvest.
+     - Verify offline voice UI clearly enforces typed fallback when connectivity is absent.
+3. **Development Agent Training & Timed Walkthrough (`OPS-02`)**
+   - Train every participating DA on consent reading, sample-data guardrails (`validated: false`), offline queue recovery, and `/privacy` withdrawal; every DA must complete a timed end-to-end staging walkthrough cleanly.
+
+**Phase 4 Exit Criteria:** `PROV-01` provider evidence logged without raw farmer PII; physical Android field test signed off; 100% of participating DAs pass walkthrough.
+
+---
+
+#### Phase 5 — Final Gate Sign-Off & Controlled Launch (`Gate E`)
+
+**Goal:** Formal release authorization — **GO** only when every applicable gate passes.
+
+1. Confirm `0` open P0/P1 defects and update `docs/RELEASE_EVIDENCE.md` with the final release commit SHA, CI URL, staging restore proof, `PROV-01` summary, and native/legal/DA records.
+2. Obtain written **GO** sign-offs from Engineering, Product, Agronomy, and Data Protection owners in Section 3 of `docs/RELEASE_EVIDENCE.md`.
+3. Keep Section 10 deferred capabilities locked off (no autonomous rule learning from harvests, no uncontracted SMS/IVR, no live weather/Watch pipelines). If any gate is open, hold status at **NO-GO** in staging.

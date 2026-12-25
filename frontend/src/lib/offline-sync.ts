@@ -87,14 +87,15 @@ export function getLastOfflineStorageError(): string | null {
 
 export function clearLastOfflineStorageError(): void {
   lastStorageErrorMessage = null;
-  notifyDraftsChanged();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("soily-storage-error", { detail: { message: null } }));
+  }
 }
 
 function reportStorageError(message: string): void {
   lastStorageErrorMessage = message;
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("soily-storage-error", { detail: { message } }));
-    window.dispatchEvent(new CustomEvent("soily-drafts-changed"));
   }
 }
 
@@ -183,18 +184,22 @@ function openOfflineDb(): Promise<IDBDatabase> {
     return Promise.reject(new Error("IndexedDB unavailable in this browser."));
   }
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(IDB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(IDB_STORE)) {
-        db.createObjectStore(IDB_STORE, { keyPath: "id" });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () =>
-      reject(req.error || new Error("Could not open local offline draft database."));
-    req.onblocked = () =>
-      reject(new Error("Offline database upgrade blocked by another open tab."));
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE, { keyPath: "id" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () =>
+        reject(req.error || new Error("Could not open local offline draft database."));
+      req.onblocked = () =>
+        reject(new Error("Offline database upgrade blocked by another open tab."));
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error("Could not access IndexedDB storage."));
+    }
   });
 }
 
@@ -214,10 +219,11 @@ async function idbGetAll(): Promise<OfflineDraft[]> {
 }
 
 async function idbPut(draft: OfflineDraft): Promise<void> {
-  const db = await openOfflineDb();
+  let db: IDBDatabase | null = null;
   try {
+    db = await openOfflineDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, "readwrite");
+      const tx = db!.transaction(IDB_STORE, "readwrite");
       const store = tx.objectStore(IDB_STORE);
       const req = store.put(draft);
       req.onsuccess = () => resolve();
@@ -233,7 +239,7 @@ async function idbPut(draft: OfflineDraft): Promise<void> {
     reportStorageError(msg);
     throw new Error(msg);
   } finally {
-    db.close();
+    db?.close();
   }
 }
 
@@ -426,7 +432,7 @@ export function isAmbiguousGatewayStatus(status: number): boolean {
 const TAB_ID = makeUuid();
 
 async function withCrossTabSyncLock<T>(
-  onBusy: () => T,
+  onBusy: () => Promise<T>,
   fn: () => Promise<T>
 ): Promise<T> {
   if (typeof navigator !== "undefined" && navigator.locks?.request) {
@@ -484,7 +490,7 @@ export async function syncOfflineDrafts(): Promise<{
 }> {
   if (syncInFlight) return syncInFlight;
 
-  syncInFlight = withCrossTabSyncLock(
+  const run = withCrossTabSyncLock(
     async () => {
       const all = await listOfflineDrafts();
       return { synced: 0, failed: 0, remaining: all.length };
@@ -613,5 +619,6 @@ export async function syncOfflineDrafts(): Promise<{
     syncInFlight = null;
   });
 
-  return syncInFlight;
+  syncInFlight = run;
+  return run;
 }

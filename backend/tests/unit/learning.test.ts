@@ -218,6 +218,11 @@ describe("Phase 5 Honest Learning with Uncertainty", () => {
         validated: true,
         source_system: "HaFAS",
         source_note: "Validated test rules for learning harness integration verification.",
+        geography: "Ethiopia / Amhara & Oromia",
+        seasons: ["Meher", "Belg"],
+        approved_by: "EIAR Test Reviewer",
+        approval_date: "2026-06-01",
+        expires_at: "2028-12-31",
         crops: [
           {
             crop: "tef",

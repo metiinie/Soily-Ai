@@ -196,6 +196,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshDraftCount, syncNow]);
 
+  // Automatically flush queued offline drafts once a user signs in or re-authenticates online
+  useEffect(() => {
+    if (!user || !isOnline || typeof window === "undefined") return;
+    void listOfflineDrafts().then((pending) => {
+      if (pending.length > 0) {
+        void syncNow();
+      }
+    });
+  }, [user, isOnline, syncNow]);
+
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
     if (typeof window !== "undefined") {

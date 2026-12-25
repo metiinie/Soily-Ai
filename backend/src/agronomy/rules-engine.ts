@@ -16,9 +16,12 @@ import type {
   SoilSnapshot,
 } from "../types";
 
+const PLACEHOLDER_RE = /\b(sample|tbd|todo|placeholder|unconfirmed|dummy)\b/i;
+
 const FertilizerSpecSchema = z.object({
   product: z.string().min(1),
   rate_kg_per_ha: z.number().nonnegative(),
+  unit: z.string().optional(),
   timing: z.string().min(1),
 });
 
@@ -67,6 +70,11 @@ export const AgronomyRulesSchema = z
     validated: z.boolean(),
     source_system: z.string().default("SAMPLE"),
     source_note: z.string().optional(),
+    geography: z.string().optional(),
+    seasons: z.array(z.enum(["Meher", "Belg"])).optional(),
+    approved_by: z.string().optional(),
+    approval_date: z.string().optional(),
+    expires_at: z.string().optional(),
     crops: z.array(CropSpecSchema).min(1),
   })
   .superRefine((data, ctx) => {
@@ -87,11 +95,55 @@ export const AgronomyRulesSchema = z
         message: "Validated rules files cannot contain 'sample' in rules_version.",
       });
     }
-    if (data.validated && (!data.source_note || data.source_note.trim().length < 10)) {
+    if (data.validated && (!data.source_note || data.source_note.trim().length < 10 || PLACEHOLDER_RE.test(data.source_note))) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["source_note"],
-        message: "Validated rules files must include source_note metadata (reviewer/source/geography).",
+        message: "Validated rules files must include non-placeholder source_note metadata (reviewer/source/geography).",
+      });
+    }
+    if (data.validated && (!data.geography || data.geography.trim().length < 3 || PLACEHOLDER_RE.test(data.geography))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["geography"],
+        message: "Validated rules files must specify non-placeholder geography metadata.",
+      });
+    }
+    if (data.validated && (!data.seasons || data.seasons.length < 1)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["seasons"],
+        message: "Validated rules files must declare at least one supported season (Meher/Belg).",
+      });
+    }
+    if (data.validated && (!data.approved_by || data.approved_by.trim().length < 3 || PLACEHOLDER_RE.test(data.approved_by))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["approved_by"],
+        message: "Validated rules files must record a non-placeholder approved_by reviewer/institution.",
+      });
+    }
+
+    const approvalMs = data.approval_date ? Date.parse(data.approval_date) : NaN;
+    if (data.validated && (!data.approval_date || Number.isNaN(approvalMs))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["approval_date"],
+        message: "Validated rules files must provide a valid ISO approval_date.",
+      });
+    }
+    const expiresMs = data.expires_at ? Date.parse(data.expires_at) : NaN;
+    if (data.validated && (!data.expires_at || Number.isNaN(expiresMs))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["expires_at"],
+        message: "Validated rules files must provide a valid ISO expires_at date.",
+      });
+    } else if (data.validated && (expiresMs <= Date.now() || (!Number.isNaN(approvalMs) && expiresMs <= approvalMs))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["expires_at"],
+        message: "Validated rules package has expired or expires before approval_date.",
       });
     }
 
@@ -108,23 +160,32 @@ export const AgronomyRulesSchema = z
       const s = c.suitability;
       if (
         !(
+          s.ph_tolerable_min >= 0 &&
           s.ph_tolerable_min <= s.ph_ideal_min &&
           s.ph_ideal_min <= s.ph_ideal_max &&
-          s.ph_ideal_max <= s.ph_tolerable_max
+          s.ph_ideal_max <= s.ph_tolerable_max &&
+          s.ph_tolerable_max <= 14
         )
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["crops", cIdx, "suitability"],
-          message: `Invalid pH range order for crop ${c.crop}.`,
+          message: `Invalid pH range order or bounds for crop ${c.crop}.`,
+        });
+      }
+      if (s.oc_min_g_kg < 0 || s.oc_min_g_kg > 200 || s.preferred_textures.length < 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["crops", cIdx, "suitability"],
+          message: `Invalid organic carbon threshold or empty preferred_textures for crop ${c.crop}.`,
         });
       }
 
-      if (data.validated && c.status.trim().toUpperCase() === "SAMPLE") {
+      if (data.validated && (c.status.trim().toUpperCase() === "SAMPLE" || PLACEHOLDER_RE.test(c.status))) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["crops", cIdx, "status"],
-          message: `Crop ${c.crop} still has status='SAMPLE' while validated=true.`,
+          message: `Crop ${c.crop} still has status='SAMPLE' or placeholder while validated=true.`,
         });
       }
 
@@ -138,11 +199,43 @@ export const AgronomyRulesSchema = z
         }
         seenRuleIds.add(r.rule_id);
 
-        if (data.validated && r.status.trim().toUpperCase() === "SAMPLE") {
+        if (data.validated && (r.status.trim().toUpperCase() === "SAMPLE" || PLACEHOLDER_RE.test(r.status))) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ["crops", cIdx, "rules", rIdx, "status"],
-            message: `Rule ${r.rule_id} still has status='SAMPLE' while validated=true.`,
+            message: `Rule ${r.rule_id} still has status='SAMPLE' or placeholder while validated=true.`,
+          });
+        }
+        if (data.validated && (PLACEHOLDER_RE.test(r.text) || PLACEHOLDER_RE.test(r.reason_template))) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["crops", cIdx, "rules", rIdx, "text"],
+            message: `Rule ${r.rule_id} contains placeholder wording while validated=true.`,
+          });
+        }
+        if (data.validated && r.fertilizer_package) {
+          r.fertilizer_package.forEach((fp, fpIdx) => {
+            if (fp.unit && fp.unit.trim().toLowerCase() !== "kg/ha") {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["crops", cIdx, "rules", rIdx, "fertilizer_package", fpIdx, "unit"],
+                message: `Unsupported fertilizer unit '${fp.unit}'; expected 'kg/ha'.`,
+              });
+            }
+            if (fp.rate_kg_per_ha <= 0 || fp.rate_kg_per_ha > 500) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["crops", cIdx, "rules", rIdx, "fertilizer_package", fpIdx, "rate_kg_per_ha"],
+                message: `Fertilizer rate ${fp.rate_kg_per_ha} kg/ha out of safe bounds (0, 500].`,
+              });
+            }
+            if (PLACEHOLDER_RE.test(fp.product) || PLACEHOLDER_RE.test(fp.timing)) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["crops", cIdx, "rules", rIdx, "fertilizer_package", fpIdx, "product"],
+                message: `Fertilizer entry in ${r.rule_id} contains placeholder wording.`,
+              });
+            }
           });
         }
       });

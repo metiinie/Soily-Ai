@@ -12,7 +12,7 @@ function getSafetyExportBanner(): { validated: boolean; warning: string } {
   }
   return {
     validated: false,
-    warning: `SAMPLE / NOT VALIDATED (v${meta.rules_version}) - USABILITY & RECORD-KEEPING ONLY, NOT OFFICIAL AGRONOMIC ADVICE`,
+    warning: `SAMPLE / NOT VALIDATED (${meta.rules_version}) - NOT OFFICIAL AGRONOMIC ADVICE`,
   };
 }
 

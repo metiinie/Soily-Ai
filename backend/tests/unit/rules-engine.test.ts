@@ -112,6 +112,11 @@ describe("Agronomy rules engine", () => {
           validated: true,
           source_system: "HaFAS",
           source_note: "Validated by EIAR & MoA Soil Fertility Directorate for Amhara/Oromia tef.",
+          geography: "Ethiopia / Amhara & Oromia",
+          seasons: ["Meher", "Belg"],
+          approved_by: "EIAR Soil Fertility Directorate",
+          approval_date: "2026-06-01",
+          expires_at: "2028-12-31",
           crops: [
             {
               crop: "tef",
@@ -259,6 +264,90 @@ describe("Agronomy rules engine", () => {
         "utf-8"
       );
       expect(() => assertValidAlertRules(sampleAlertPath)).toThrow();
+
+      // Missing geography / seasons / approved_by / expires_at rejected when validated=true
+      const missingMetaPath = path.join(tmpDir, "missing-meta.json");
+      await fs.writeFile(
+        missingMetaPath,
+        JSON.stringify({
+          rules_version: "2026.1-hafas",
+          validated: true,
+          source_system: "HaFAS",
+          source_note: "Valid length reviewer note for metadata check.",
+          crops: [
+            {
+              crop: "tef",
+              status: "VALIDATED",
+              display_names: { en: "Tef", am: "ጤፍ", om: "Xaafii" },
+              suitability: {
+                ph_ideal_min: 5.5,
+                ph_ideal_max: 7.5,
+                ph_tolerable_min: 5.0,
+                ph_tolerable_max: 8.0,
+                preferred_textures: ["Clay"],
+                oc_min_g_kg: 10,
+              },
+              rules: [
+                {
+                  rule_id: "H1",
+                  status: "VALIDATED",
+                  condition: "always",
+                  text: "Follow approved HaFAS package.",
+                  reason_template: "Soil pH {ph}",
+                },
+              ],
+            },
+          ],
+        }),
+        "utf-8"
+      );
+      expect(() => assertValidAgronomyRules(missingMetaPath)).toThrow(/geography|seasons|approved_by/i);
+
+      // Expired rule package or placeholder/unsupported unit rejected when validated=true
+      const expiredOrBadUnitPath = path.join(tmpDir, "expired-bad-unit.json");
+      await fs.writeFile(
+        expiredOrBadUnitPath,
+        JSON.stringify({
+          rules_version: "2025.1-hafas",
+          validated: true,
+          source_system: "HaFAS",
+          source_note: "Historical package now past expiry window.",
+          geography: "Oromia / Lume",
+          seasons: ["Meher"],
+          approved_by: "EIAR Reviewer",
+          approval_date: "2024-01-01",
+          expires_at: "2024-12-31",
+          crops: [
+            {
+              crop: "tef",
+              status: "VALIDATED",
+              display_names: { en: "Tef", am: "ጤፍ", om: "Xaafii" },
+              suitability: {
+                ph_ideal_min: 5.5,
+                ph_ideal_max: 7.5,
+                ph_tolerable_min: 5.0,
+                ph_tolerable_max: 8.0,
+                preferred_textures: ["Clay"],
+                oc_min_g_kg: 10,
+              },
+              rules: [
+                {
+                  rule_id: "H2",
+                  status: "VALIDATED",
+                  condition: "always",
+                  text: "TBD dose for local field.",
+                  reason_template: "Soil pH {ph}",
+                  fertilizer_package: [
+                    { product: "NPS", rate_kg_per_ha: 100, unit: "lb/acre", timing: "At sowing" },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+        "utf-8"
+      );
+      expect(() => assertValidAgronomyRules(expiredOrBadUnitPath)).toThrow(/expired|unit|placeholder/i);
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }

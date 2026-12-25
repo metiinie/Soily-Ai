@@ -34,6 +34,7 @@ const sharedEnv = {
   SOILY_BACKEND_URL: backendUrl,
   PLAYWRIGHT_BASE_URL: frontendUrl,
   SOILY_DATA_DIR: tmpDataDir,
+  E2E_DATA_DIR: tmpDataDir,
   RATE_LIMIT_DISABLED: "true",
   NO_PROXY: "127.0.0.1,localhost",
   E2E_MANAGED: "1",
